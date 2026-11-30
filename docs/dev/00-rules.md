@@ -38,6 +38,7 @@
 ## git 규칙 (개발 세션)
 
 - **자기 작업 폴더 안에서만** 읽고 쓰고 명령을 실행한다. 파일 도구에는 작업 폴더의 절대 경로를 쓴다. 셸 명령은 `cd <작업 폴더> && ...`로 시작한다.
+  - 예외: 지시문이 가리키는 배관 저장소(`/Users/yunseobyuk/Documents/261125-rl-pipe-routing/`)의 참고 코드는 **읽기만** 해도 된다. 거기서 명령을 실행하거나 파일을 고치지 않는다. 참고 코드를 읽을 수 없는 기계에서는 이 저장소의 문서만으로 만들고, 문서로 정할 수 없는 것은 조율 세션에 묻는다.
 - **본 작업 트리의 파일을 고치거나 거기서 git 명령을 실행하지 않는다.** 단, 아래 "산출물"의 `outputs/` 폴더에 쓰는 것은 된다.
 - 자기 브랜치에만 커밋한다. `git checkout`이나 `git switch`로 다른 브랜치로 옮기지 않는다.
 - **push, rebase, 다른 브랜치로의 merge 금지.** `develop` 병합과 push는 조율 세션만 한다.
@@ -49,12 +50,13 @@
 
 | 파일 | 소유 | 비고 |
 |---|---|---|
-| `src/drone_rl/contract.py`, `src/drone_rl/rollout.py` | 조율 세션 | 공통 약속. 바꿀 것이 있으면 메시지로 요청한다 |
+| `src/drone_rl/contract.py`, `src/drone_rl/rollout.py`, `src/drone_rl/fake_env.py`, `src/drone_rl/__init__.py` | 조율 세션 | 공통 약속. 바꿀 것이 있으면 메시지로 요청한다. `fake_env.py`는 환경이 병합되기 전에 쓰는 가짜 환경이다 |
+| `src/drone_rl/PROVENANCE.md` | 조율 세션 | 복사한 모듈의 출처. dev1은 `mapgen.py`를 바꾼 내용을 적는 줄만 더한다 |
 | `pyproject.toml`, `uv.lock`, `.gitignore`, `CLAUDE.md`, `README.md`, `HANDOFF.md` | 조율 세션 | 새 패키지가 필요하면 요청한다 (`uv.lock` 충돌 방지) |
 | `docs/research/`, `docs/dev/00~05-*.md`, `docs/dev/dev*-*.md`, `scripts/progress.py` | 조율 세션 | — |
 | `docs/dev/dev1/`, `docs/dev/dev2/`, `docs/dev/dev3/` | 각 세션 | 세션의 작업 문서(DESIGN, PLAN, TASK, DECISIONS, 보고) |
 | `src/drone_rl/core.py`, `core3d.py`, `astar3d.py`, `mapgen3d.py` | **동결** | 배관 저장소에서 복사한 것. 고치지 않는다 |
-| `src/drone_rl/mapgen.py` | dev1 | 복사한 것. 문 위치를 돌려주는 함수 하나만 더한다. 기존 `generate`의 출력은 바뀌면 안 된다 |
+| `src/drone_rl/mapgen.py` | dev1 | 복사한 것. 문 위치를 돌려주는 함수 `generate_with_doors` 하나와, 그것을 위해 `_divide`·`_cut_doors`에 기본값이 `None`인 기록 인자만 더한다 (`02-contracts.md` 6절). 기존 `generate`의 출력과 난수 순서는 바뀌면 안 된다 |
 | `src/drone_rl/building.py`, `sensor.py`, `homing.py`, `env.py`, `ppo.py` | dev1 | — |
 | `scripts/train_ppo.py`, `scripts/measure_env.py` | dev1 | `measure_env.py`는 `EXP-01`의 측정 스크립트 |
 | `src/drone_rl/frontier.py`, `evaluate.py` | dev2 | — |
@@ -71,7 +73,7 @@
 ## 지켜야 할 것 (모든 세션)
 
 1. **`contract.py`의 상수, 자료형, 서명을 그대로 쓴다.** 같은 뜻의 것을 자기 모듈에 다시 정의하지 않는다.
-2. **숫자를 코드에 직접 쓰지 않는다.** 센서 반경, 건물 높이, 보상 상수, 정규화 상수는 `contract`에서 읽는다.
+2. **숫자를 코드에 직접 쓰지 않는다.** 센서 반경, 건물 높이, 보상 상수, 정규화 상수는 `contract`에서 읽는다. 측정에서 다른 값을 잴 때는 상수를 고치지 않고 환경과 정책의 `sensor_radius`, `height_max` 인자를 쓴다.
 3. **난수는 넘겨받은 생성기로만 뽑는다.** `np.random.default_rng(...)`를 인자 없이 만들지 않는다. 전역 난수(`np.random.seed`, `random.random`)를 쓰지 않는다.
 4. **같은 입력이면 같은 출력이어야 한다.** 생성기, 센서, 환경, 규칙 기반 탐사 모두. 동점일 때의 규칙은 `02-contracts.md`에 있다.
 5. **규칙 기반 탐사는 드론이 본 지도만 쓴다.** 실제 지도를 읽는 것은 "지도를 아는 탐욕 탐사" 하나뿐이다.
@@ -133,7 +135,7 @@
 3. 연구 정의가 바뀌는 것이면(관측 형식, 보상, 지표, 판정 기준) 사용자에게 올린다. `docs/research/`의 정의 문서를 고치고, 이유를 결정 문서로 쓴다.
 4. `develop`에 올리고 세 세션에 알린다.
 
-- **관측 형식(`OBS_*`)과 건물 생성기는 본 학습을 시작한 뒤에는 바꾸지 않는다.** 바꾸면 체크포인트와 이미 잰 결과를 쓸 수 없다.
+- **관측 형식(`HEIGHT_MAX`, `VIEW`, `VEC_DIM`, `02-contracts.md` 8절의 관측)과 건물 생성기는 본 학습을 시작한 뒤에는 바꾸지 않는다.** 바꾸면 체크포인트와 이미 잰 결과를 쓸 수 없다.
 - **`EXP-03`의 판정 기준은 고정한 뒤에는 바꾸지 않는다.**
 
 ## 진행률 측정
@@ -141,7 +143,7 @@
 조율 세션이 `uv run python scripts/progress.py`로 진행률을 잰다. 읽기만 하는 스크립트다.
 
 - 코드 항목: `develop`에 병합되고 시험이 있으면 100%, 브랜치에 커밋되고 시험이 있으면 60%, 시험 없이 커밋이면 30%, 작업 폴더에서 작성 중이면 15%.
-- 시험 파일은 `tests/test_<모듈>.py` 이름으로 찾는다.
+- 시험 파일은 `tests/test_<모듈>.py` 이름으로 찾는다 (`mapgen.py`의 문 위치 시험은 `tests/test_mapgen.py`).
 - 측정 항목: `exp_dir(name)`에 결과 CSV가 있는지.
 - 학습 항목: 학습 기록 CSV의 단계별 최고 귀환 성공률 ÷ 80%.
-- 평가·장면 항목: 평가 기록의 건물 수, 장면 폴더의 gif·png·mp4 파일 수.
+- 평가·장면 항목: 평가 기록의 건물 수, 장면 폴더(`scene_dir`의 `scene*`와 `graphs`)의 gif·png·mp4 파일 수. 확인용 폴더 `scene_dir("dev3_check")`는 세지 않는다.

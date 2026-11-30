@@ -21,17 +21,18 @@ flowchart BT
     subgraph copied["복사한 모듈 (동결)"]
         core["core.py<br/>2D 좌표, FREE/WALL"]
         core3d["core3d.py<br/>3D 좌표, 6방향"]
-        mapgen["mapgen.py<br/>바닥 평면 생성"]
         mapgen3d["mapgen3d.py<br/>bfs_distances3"]
-        astar3d["astar3d.py<br/>최단 경로"]
+        astar3d["astar3d.py<br/>최단 경로 (쓰지 않음)"]
     end
 
     subgraph orch["조율 세션"]
         contract["contract.py<br/>상수, 자료형, 경로, 단계"]
         rollout["rollout.py<br/>한 판 굴리기, 다시 굴리기"]
+        fake_env["fake_env.py<br/>가짜 환경 (시험용)"]
     end
 
     subgraph dev1["dev1"]
+        mapgen["mapgen.py<br/>바닥 평면 (복사본 + 문 위치)"]
         building["building.py<br/>건물 생성"]
         sensor["sensor.py<br/>시선 계산"]
         homing["homing.py<br/>귀환 거리"]
@@ -55,10 +56,13 @@ flowchart BT
     core --> mapgen
     core3d --> mapgen3d
     mapgen --> mapgen3d
+    core --> astar3d
     core3d --> astar3d
+    core --> contract
     core3d --> contract
     mapgen3d --> contract
     contract --> rollout
+    contract --> fake_env
     contract --> building
     mapgen --> building
     contract --> sensor
@@ -84,8 +88,11 @@ flowchart BT
 
 - 화살표 `A --> B`는 "B가 A를 가져다 쓴다"는 뜻이다.
 - `evaluate`는 `ppo`를 함수 안에서 늦게 import한다. 지정 문자열이 `ppo:`로 시작할 때만 부른다. 그래서 규칙 기반 평가는 torch 없이도 돈다.
-- `frontier`가 `sensor`를 쓰는 것은 `ray_table`(가림 표)뿐이다. `gainlos`와 `oracle`의 점수 계산에 쓴다.
-- `record`는 장면을 만들 때 `rollout.replay`로 판을 다시 굴린다. 이때 환경이 필요하지만 `record`는 환경을 인자로 받는다. `env`를 import하지 않는다.
+- `frontier`가 `sensor`를 쓰는 것은 `ray_table`(가림 표)과 `visible`뿐이다. `gainlos`(표)와 `oracle`(`visible`)의 점수 계산에 쓴다. 시선 계산을 다시 구현하지 않는다.
+- 기록에서 장면을 만들 때는 **장면 스크립트**가 `rollout.replay(..., expect=기록)`로 판을 다시 굴려 `EpisodeTrace`를 `record`에 넘긴다. `record`는 trace만 받고 환경을 import하지 않는다.
+- `mapgen.py`는 복사본이지만 dev1이 문 위치 함수를 더하므로 dev1 상자에 둔다. `generate`의 출력은 바뀌지 않는다.
+- `astar3d`는 쓰지 않는다. 규칙 기반 탐사의 첫 걸음은 `02-contracts.md` 10절의 BFS 규칙으로만 고른다 (`astar3d.solve`는 동점 규칙이 달라 첫 걸음이 달라질 수 있다).
+- `fake_env`는 환경이 병합되기 전의 시험에서 `env` 대신 쓴다. 제품 코드는 import하지 않는다.
 
 ## 3. 모듈별 책임
 
@@ -93,7 +100,7 @@ flowchart BT
 |---|---|---|---|
 | `contract.py` | 조율 | 상수, `Building`·`ExploreState`·`EpisodeTrace`·`EpisodeRecord`, 단계 정의, 경로, 시험용 건물, `passable`, `battery_for` | 생성, 센서, 길 찾기 같은 계산 |
 | `rollout.py` | 조율 | 정책으로 한 판을 굴려 `EpisodeTrace`를 만든다. 기록된 행동으로 다시 굴린다 | 요약, 저장 |
-| `mapgen.py` | dev1 (복사본) | 바닥 평면. 문 칸을 함께 돌려주는 함수 하나를 더한다 | 높이 방향 구조 |
+| `mapgen.py` | dev1 (복사본) | 바닥 평면. 문 칸을 함께 돌려주는 함수 하나와 그것을 위한 기록 인자를 더한다 | 높이 방향 구조 |
 | `building.py` | dev1 | 평면을 높이로 올리고 문 위 벽, 선반, 책상, 보를 놓는다. 단계별 건물 | 배터리 정하기 (`contract.battery_for`) |
 | `sensor.py` | dev1 | 가림 표를 만들고, 드론 자리에서 보이는 칸을 드러낸다 | 지도 기억을 들고 있기 (환경이 들고 있다) |
 | `homing.py` | dev1 | 출발점까지의 걸음 수를 지도가 바뀔 때마다 갱신한다 | 경계 찾기 |
@@ -101,7 +108,8 @@ flowchart BT
 | `ppo.py` | dev1 | 신경망, 학습, 커리큘럼, 체크포인트, 학습 기록, 정책 불러오기 | 평가 |
 | `frontier.py` | dev2 | 규칙 기반 탐사 다섯 가지 | 환경 규칙을 다시 구현하기 |
 | `evaluate.py` | dev2 | 지정 문자열 해석, 묶음 평가, 기록 저장·읽기, 요약, 짝 비교와 판정 | 그림 |
-| `render.py` | dev3 | 한 순간의 그림 (위에서 본 지도, 층별 그림, 배터리 막대) | 판 굴리기 |
+| `fake_env.py` | 조율 | 약속을 따르는 가짜 환경 (센서는 이웃 6칸만). 환경 병합 전의 시험용 | 학습 |
+| `render.py` | dev3 | 한 순간의 그림 (위에서 본 지도, 층별 그림, 배터리 막대, 프레임 글자) | 판 굴리기 |
 | `record.py` | dev3 | `EpisodeTrace`를 프레임과 GIF로 | 그래프 |
 | `plots.py` | dev3 | 기록 CSV를 그래프로 | 판정 계산 (`evaluate.paired_verdict`의 값을 그대로 그린다) |
 | `viewer.py` | dev3 | 한 판을 3D로 돌려 보는 로컬 화면 | 평가 |
@@ -153,6 +161,7 @@ classDiagram
         +step(action) tuple
         +action_masks() ndarray
         +state() ExploreState
+        +set_stage(k, mix_prev)
     }
 
     class Policy {
@@ -225,7 +234,7 @@ classDiagram
     PPOPolicy --> SmallCNN : 모델 안에
     EpisodeTrace --> Building
     EpisodeRecord ..> EpisodeTrace : 요약한 한 줄
-    CurriculumCallback ..> DroneExploreEnv : 표본 단계를 바꾼다
+    CurriculumCallback ..> DroneExploreEnv : set_stage로 표본 단계를 바꾼다
 ```
 
 - `Policy`는 클래스가 아니라 호출 형태의 약속이다. 그림의 다섯 구현은 함수나 클로저로 만들어도 된다.
