@@ -1,0 +1,19 @@
+# rl-drone-exploration
+
+배터리 제약 드론의 미지 건물 3D 탐사 강화학습 프로젝트. 처음 여는 세션은 [`HANDOFF.md`](HANDOFF.md)를 먼저 읽는다.
+
+`HANDOFF.md`는 2026-11-30 시점의 기록이라 고치지 않는다. 그 문서가 이 저장소의 `docs/plan/00-index.md`라고 부르는 것은 지금 `docs/research/STATUS.md`다. 그 밖의 `docs/plan/` 경로는 배관 저장소의 문서를 가리킨다.
+
+## Research References
+
+- **Research-docs root:** `docs/research`
+- 현황: `docs/research/STATUS.md`
+- 과정 문서(개발 규칙, 세션 지시문, 작업 폴더)는 `docs/dev/`에 둔다. `docs/research/04.Actions/`는 만들지 않는다.
+
+## 문서 규칙
+
+- **정의 문서가 현재 값의 기준이다.** `docs/research/00.Background/`의 문서는 줄마다 확정 / 초안 / 미정을 표시한다. 값이 바뀌면 이 문서를 고친다.
+- **결정의 이유는 `02.Decisions/`에 쓴다.** 결정 하나에 문서 한 장이다. 정의 문서의 확정 줄에서 그 문서를 링크한다. 결정을 바꿀 때는 새 문서를 쓰고, 어느 문서를 대체하는지 적는다.
+- **판정 기준은 측정 전에 고정한다.** `03.Experiments/EXP-NN_*/00_실험_설계.md`에 쓰고 측정 전에 커밋한다. 결과를 본 뒤에는 고치지 않는다.
+- **진행 현황과 열린 결정은 `STATUS.md`에만 둔다.**
+- 측정한 값, 추론, 기억에 근거한 것을 구분해 적는다.

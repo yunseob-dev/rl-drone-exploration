@@ -14,7 +14,8 @@
 
 - 처음 여는 세션은 [`HANDOFF.md`](HANDOFF.md)부터 읽는다. 이전 배관 프로젝트의 결과, 주제가 바뀐 과정, 이 주제를 고른 논리, 환경 설계 초안, 열린 결정, 작업 방식이 있다.
 
-- 2026-11-30 저장소 생성. 기획 문서는 `docs/plan/`에 쓴다.
+- 진행 현황과 열린 결정은 [`docs/research/STATUS.md`](docs/research/STATUS.md)에 있다. 연구 정의 문서는 `docs/research/00.Background/`에, 개발 규칙과 세션 지시문은 `docs/dev/`에 쓴다.
+- 2026-11-30 저장소 생성.
 - 배관 프로젝트에서 건물 생성기와 3D A*를 복사해 왔다 (`src/drone_rl/PROVENANCE.md`).
 
 ## 실행
