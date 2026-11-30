@@ -31,7 +31,7 @@
 | drone-dev3 | 화면·장면·그래프 | `/Users/yunseobyuk/Documents/261130-rl-drone-exploration/.worktrees/dev3` | `feat/viz` | `docs/dev/dev3-viz.md` |
 | drone-orch | 조율·병합·공통 약속 | `/Users/yunseobyuk/Documents/261130-rl-drone-exploration` (본 작업 트리) | `develop` | 이 문서 |
 
-- 작업 폴더는 조율 세션이 만든다: `git worktree add .worktrees/dev1 -b feat/env-train develop` (dev2, dev3도 같다). `.worktrees/`는 `.gitignore`에 있다.
+- 작업 폴더는 조율 세션이 만든다: 본 작업 트리의 `develop`에서 `bash scripts/setup_worktrees.sh`를 한 번 돌린다 (`git worktree add .worktrees/dev1 -b feat/env-train develop`과 dev2, dev3을 만들고 각 폴더에서 `uv sync && uv run pytest -q`). `.worktrees/`는 `.gitignore`에 있다.
 - **조율 세션은 기능을 구현하지 않는다.** 공통 약속 코드(`contract.py`, `rollout.py`)와 `pyproject.toml`만 쓴다. 이것은 세션들이 서로 맞물리게 하는 약속이지 기능이 아니다.
 - `develop`이 통합 브랜치다. `main`에는 정리된 상태만 둔다. `main` 병합은 사용자가 정한 때에 조율 세션이 한다.
 
@@ -53,7 +53,7 @@
 | `src/drone_rl/contract.py`, `src/drone_rl/rollout.py`, `src/drone_rl/fake_env.py`, `src/drone_rl/__init__.py` | 조율 세션 | 공통 약속. 바꿀 것이 있으면 메시지로 요청한다. `fake_env.py`는 환경이 병합되기 전에 쓰는 가짜 환경이다 |
 | `src/drone_rl/PROVENANCE.md` | 조율 세션 | 복사한 모듈의 출처. dev1은 `mapgen.py`를 바꾼 내용을 적는 줄만 더한다 |
 | `pyproject.toml`, `uv.lock`, `.gitignore`, `CLAUDE.md`, `README.md`, `HANDOFF.md` | 조율 세션 | 새 패키지가 필요하면 요청한다 (`uv.lock` 충돌 방지) |
-| `docs/research/`, `docs/dev/00~05-*.md`, `docs/dev/dev*-*.md`, `scripts/progress.py` | 조율 세션 | — |
+| `docs/research/`, `docs/dev/00~05-*.md`, `docs/dev/dev*-*.md`, `docs/dev/review/`, `scripts/progress.py`, `scripts/setup_worktrees.sh` | 조율 세션 | — |
 | `docs/dev/dev1/`, `docs/dev/dev2/`, `docs/dev/dev3/` | 각 세션 | 세션의 작업 문서(DESIGN, PLAN, TASK, DECISIONS, 보고) |
 | `src/drone_rl/core.py`, `core3d.py`, `astar3d.py`, `mapgen3d.py` | **동결** | 배관 저장소에서 복사한 것. 고치지 않는다 |
 | `src/drone_rl/mapgen.py` | dev1 | 복사한 것. 문 위치를 돌려주는 함수 `generate_with_doors` 하나와, 그것을 위해 `_divide`·`_cut_doors`에 기본값이 `None`인 기록 인자만 더한다 (`02-contracts.md` 6절). 기존 `generate`의 출력과 난수 순서는 바뀌면 안 된다 |
@@ -64,7 +64,7 @@
 | `src/drone_rl/render.py`, `record.py`, `plots.py`, `viewer.py`, `viewer_page.html` | dev3 | — |
 | `scripts/scene*.py`, `scripts/scene_graphs.py`, `scripts/viewer.py` | dev3 | — |
 | `tests/test_<모듈>.py` | 모듈 소유 세션 | 이름이 겹치지 않게 한다 |
-| `tests/test_contract.py`, `tests/test_rollout.py`, `tests/test_copied_modules.py` | 조율 세션 | — |
+| `tests/test_contract.py`, `tests/test_rollout.py`, `tests/test_copied_modules.py`, `tests/test_progress.py` | 조율 세션 | — |
 
 - **동결**: 고쳐야 할 이유가 생기면 고치기 전에 조율 세션에 요청한다. 고치면 `src/drone_rl/PROVENANCE.md`에 적는다.
 - 다른 세션의 파일을 고쳐야 하면 고치지 말고 그 세션이나 조율 세션에 요청한다.
