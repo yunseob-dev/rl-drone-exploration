@@ -27,3 +27,5 @@ packages = ["src/drone_rl"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["slow: long tests, left out of the default run (run them with -m slow)"]
+addopts = "-m 'not slow'"

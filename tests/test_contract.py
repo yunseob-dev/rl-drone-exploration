@@ -91,8 +91,8 @@ def test_shapes_follow_the_constants():
 
 def _record(**over) -> c.EpisodeRecord:
     base = dict(
-        method="nearest", run="nearest", family="stage4", seed=3_000_000, size=32, height=6, level=0.25,
-        battery0=80, rep=0, success=True, fail_reason=None, steps=79, coverage=0.4375, eff_coverage=0.4375,
+        method="nearest", run="nearest", pct=None, family="stage4", seed=3_000_000, size=32, height=6,
+        level=0.25, battery0=80, rep=0, sensor_radius=c.SENSOR_RADIUS, success=True, fail_reason=None, steps=79, coverage=0.4375, eff_coverage=0.4375,
         battery_left=1, n_reachable=3000, floor_cells=640, home_dist_end=0, returning_at_end=None,
         neg_margin_step=None, mean_z=1.5, decide_ms=12.25, actions=[3, 3, 1, 6],
     )
@@ -104,6 +104,7 @@ def _record(**over) -> c.EpisodeRecord:
     {"success": False, "fail_reason": c.FAIL_BATTERY_OUT, "eff_coverage": 0.0, "returning_at_end": True,
      "neg_margin_step": 41, "home_dist_end": 9, "battery_left": 0},
     {"level": None, "returning_at_end": False, "actions": []},
+    {"method": "ppo+shield", "run": "ppo_curr_32", "pct": 100, "sensor_radius": 4},
 ])
 def test_episode_record_survives_a_csv_round_trip(over):
     rec = _record(**over)
@@ -123,3 +124,40 @@ def test_paths_live_under_the_output_root_of_the_main_tree():
         assert c.OUTPUT_ROOT in p.parents
     assert c.checkpoint_path("r", 25).name == "ckpt_p025.zip"
     assert ".worktrees" not in c.OUTPUT_ROOT.parts
+
+
+def test_record_columns_are_the_documented_ones_in_order():
+    assert c.EVAL_RECORD_COLUMNS == (
+        "method", "run", "pct", "family", "seed", "size", "height", "level", "battery0", "rep", "sensor_radius",
+        "success", "fail_reason", "steps", "coverage", "eff_coverage", "battery_left", "n_reachable",
+        "floor_cells", "home_dist_end", "returning_at_end", "neg_margin_step", "mean_z", "decide_ms", "actions",
+    )
+    assert len(set(c.SUMMARY_KEYS)) == len(c.SUMMARY_KEYS) and "diffs" in c.VERDICT_KEYS
+
+
+def test_record_names_follow_the_rule_and_never_collide():
+    assert c.record_name("nearest", "nearest", "stage4", "hyp", "L0.25") == "nearest_stage4_hyp_L0250"
+    assert c.record_name("ppo", "ppo_curr_32", "stage4", "hyp", "L0.25", pct=100) == \
+        "ppo_curr_32_p100_stage4_hyp_L0250"
+    assert c.record_name("ppo+shield", "ppo_curr_32", "stage4", "hyp", "L0.25", pct=100) == \
+        "ppo_curr_32_shield_p100_stage4_hyp_L0250"
+    assert c.record_name("gain", None, "stage4", "pre", "B120") == "gain_stage4_pre_B120"
+    assert c.record_name("gain", None, "stage4", "pre", "L0.125", sensor_radius=4) == "gain_stage4_pre_L0125_r4"
+    assert c.record_name("gain", None, "stage4", "pre", "L1.5", sensor_radius=c.SENSOR_RADIUS) == \
+        "gain_stage4_pre_L1500"
+    names = {c.record_name(m, "ppo_x_16" if m.startswith("ppo") else m, "stage2", "val", "L0.5",
+                           pct=25 if m.startswith("ppo") else None) for m in c.METHODS}
+    assert len(names) == len(c.METHODS)
+    for bad in (dict(method="ppo", run="r"), dict(method="nearest", run="nearest", pct=0),
+                dict(method="nope", run="x")):
+        with pytest.raises(ValueError):
+            c.record_name(bad["method"], bad["run"], "stage4", "hyp", "L0.25", pct=bad.get("pct"))
+    with pytest.raises(ValueError):
+        c.record_name("nearest", None, "stage4", "hyp", "0.25")
+    with pytest.raises(ValueError):
+        c.record_name("nearest", None, "stage4", "test", "L0.25")
+
+
+def test_beam_and_lintel_depths_leave_room_in_every_stage():
+    for s in c.STAGES:
+        assert 0 <= c.LINTEL_DEPTH < s["height"] and 1 <= c.BEAM_DEPTH < s["height"]

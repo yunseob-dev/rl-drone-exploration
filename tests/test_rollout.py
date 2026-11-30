@@ -1,70 +1,10 @@
-"""rollout.run_episode / replay against a tiny environment that follows docs/dev/02-contracts.md, section 8."""
+"""rollout.run_episode / replay against drone_rl.fake_env.FakeEnv, which follows docs/dev/02-contracts.md, section 8."""
 import numpy as np
 import pytest
 
 from drone_rl import contract as c
 from drone_rl import rollout
-
-
-class FakeEnv:
-    """Contract-following stand-in: the sensor only sees the drone's cell and its 6 neighbours."""
-
-    def reset(self, *, seed=None, options=None):
-        self.b, self.battery0 = options["building"], int(options["battery"])
-        self.battery, self.pos, self.steps, self.acc = self.battery0, self.b.start, 0, 0.0
-        self.known = np.full(self.b.grid.shape, c.K_UNKNOWN, dtype=np.uint8)
-        self.reveal_step = np.full(self.b.grid.shape, -1, dtype=np.int32)
-        self._sense()
-        self.coverage0 = self._coverage()
-        return {}, self._info(True, None, 0)
-
-    def _sense(self) -> int:
-        new_free = 0
-        for cell in [self.pos] + [c.neighbor(self.pos, d) for d in range(c.N_MOVES)]:
-            if c.in_bounds(self.b.grid, cell) and self.known[cell] == c.K_UNKNOWN:
-                free = self.b.grid[cell] == c.FREE
-                self.known[cell] = c.K_FREE if free else c.K_BLOCKED
-                self.reveal_step[cell] = self.steps
-                new_free += int(free)
-        return new_free
-
-    def _coverage(self) -> float:
-        return int((self.known == c.K_FREE).sum()) / self.b.n_reachable
-
-    def _dist(self) -> np.ndarray:
-        return c.bfs_distances3(c.passable(self.known), self.b.start)
-
-    def _info(self, success, fail, new_free) -> dict:
-        return {"success": success, "fail_reason": fail, "coverage": self._coverage(), "battery": self.battery,
-                "dist_home": int(self._dist()[self.pos]), "new_free": new_free, "steps": self.steps}
-
-    def action_masks(self) -> np.ndarray:
-        mask = np.zeros(c.N_ACTIONS, dtype=bool)
-        if self.battery > 0:
-            for d in range(c.N_MOVES):
-                n = c.neighbor(self.pos, d)
-                mask[d] = c.in_bounds(self.b.grid, n) and self.b.grid[n] == c.FREE
-        mask[c.A_LAND] = self.pos == self.b.start
-        return mask
-
-    def state(self) -> c.ExploreState:
-        return c.ExploreState(self.known, self.reveal_step, self._dist(), self.pos, self.b.start, self.battery,
-                              self.battery0, self.steps)
-
-    def step(self, action):
-        if not self.action_masks()[action]:
-            raise ValueError("masked action")
-        if action == c.A_LAND:
-            return {}, c.R_REVEAL * self.coverage0, True, False, self._info(True, None, 0)
-        self.pos = c.neighbor(self.pos, action)
-        self.battery -= 1
-        self.steps += 1
-        new_free = self._sense()
-        reward = c.R_REVEAL * new_free / self.b.n_reachable
-        self.acc += reward
-        if self.battery == 0 and self.pos != self.b.start:
-            return {}, reward - self.acc, True, False, self._info(False, c.FAIL_BATTERY_OUT, new_free)
-        return {}, reward, False, False, self._info(False, None, new_free)
+from drone_rl.fake_env import FakeEnv
 
 
 def _go_home_policy(turn_at: int):
@@ -171,3 +111,36 @@ def test_random_policy_only_picks_legal_actions():
     policy = rollout.random_policy(0)
     mask = np.array([False, True, False, False, True, False, False])
     assert {policy({}, mask, None) for _ in range(50)} == {1, 4}
+
+
+def _as_record(trace: c.EpisodeTrace) -> c.EpisodeRecord:
+    return c.EpisodeRecord(
+        method="random", run="random", pct=None, family="fixture", seed=-1, size=8, height=4, level=None,
+        battery0=trace.battery0, rep=0, sensor_radius=c.SENSOR_RADIUS, success=trace.success,
+        fail_reason=trace.fail_reason, steps=len(trace.cells) - 1, coverage=trace.coverage[-1],
+        eff_coverage=trace.coverage[-1] if trace.success else 0.0, battery_left=trace.battery[-1],
+        n_reachable=trace.building.n_reachable, floor_cells=trace.building.floor_cells,
+        home_dist_end=trace.dist_home[-1], returning_at_end=None, neg_margin_step=None, mean_z=0.0,
+        decide_ms=0.0, actions=list(trace.actions),
+    )
+
+
+def test_replay_checks_the_record_it_was_given():
+    b = c.fixture_building()
+    trace = rollout.run_episode(FakeEnv(), _go_home_policy(8), b, 40)
+    rec = _as_record(trace)
+    rollout.replay(FakeEnv(), b, 40, rec.actions, expect=rec)  # same episode: no error
+    with pytest.raises(ValueError):
+        rollout.replay(FakeEnv(), b, 40, rec.actions, expect=c.EpisodeRecord(**{**rec.__dict__, "coverage": 0.5}))
+    with pytest.raises(ValueError):
+        rollout.replay(FakeEnv(), b, 40, rec.actions, expect=c.EpisodeRecord(**{**rec.__dict__, "steps": 1}))
+
+
+def test_fake_env_reports_reset_as_not_yet_successful_and_shield_keeps_a_way_home():
+    b = c.fixture_building()
+    env = FakeEnv(shield=True)
+    _, info = env.reset(options={"building": b, "battery": 9})
+    assert info["success"] is False and info["steps"] == 0 and info["new_free"] > 0 and info["stage"] is None
+    for seed in range(20):
+        trace = rollout.run_episode(FakeEnv(shield=True), rollout.random_policy(seed), b, 9)
+        assert trace.fail_reason != c.FAIL_BATTERY_OUT

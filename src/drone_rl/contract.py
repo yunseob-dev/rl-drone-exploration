@@ -19,15 +19,15 @@ from .core3d import DIRS3, HYP_SEEDS, HYP_SEEDS_EXTRA, Z_DOWN, Z_UP, Cell3, in_b
 from .mapgen3d import bfs_distances3
 
 __all__ = [
-    "A_LAND", "BATTERY_NORM", "CHECKPOINT_PCTS", "C_BATTERY", "DIRS3", "EVAL_RECORD_COLUMNS", "EVAL_SEEDS",
+    "A_LAND", "BATTERY_NORM", "BEAM_DEPTH", "CHECKPOINT_PCTS", "C_BATTERY", "DIRS3", "EVAL_RECORD_COLUMNS", "EVAL_SEEDS",
     "FAIL_BATTERY_OUT", "FREE", "HEIGHT_MAX", "HYP_SEEDS", "HYP_SEEDS_EXTRA", "K_BLOCKED", "K_FREE", "K_UNKNOWN",
     "LINTEL_DEPTH", "MAP_CHANNELS", "METHODS", "MIX_PREV", "N_ACTIONS", "N_MOVES", "OUTPUT_ROOT", "PRE_SEEDS",
     "PROMOTE_COVERAGE", "PROMOTE_RETURN_RATE", "PROMOTE_WINDOW", "R_REVEAL", "SEED_SETS", "SENSOR_RADIUS",
-    "SIZE_MAX", "STAGES", "TRAIN_LOG_COLUMNS", "TRAIN_SEED_RANGE", "VAL_SEEDS", "VEC_DIM", "VIEW", "WALL",
+    "SIZE_MAX", "STAGES", "SUMMARY_KEYS", "TRAIN_LOG_COLUMNS", "TRAIN_SEED_RANGE", "VAL_SEEDS", "VEC_DIM", "VIEW", "WALL",
     "Z_DOWN", "Z_UP", "Building", "Cell3", "EpisodeRecord", "EpisodeTrace", "ExploreState", "Policy",
     "battery_for", "battery_ref", "bfs_distances3", "checkpoint_path", "eval_records_path", "exp_dir",
     "finish_building", "fixture_building", "in_bounds", "is_free", "manhattan", "neighbor", "parse_building",
-    "passable", "scene_dir", "stage", "train_log_path",
+    "passable", "record_name", "scene_dir", "stage", "train_log_path",
 ]
 
 # --- The drone's own map. The true grid uses core.FREE = 0 / core.WALL = 1; never mix the two encodings.
@@ -42,7 +42,8 @@ N_ACTIONS = 7
 SIZE_MAX = 32  # DRAFT: side of the largest building, used for normalisation
 HEIGHT_MAX = 6  # DRAFT (EXP-01 picks 6 or 8): tallest building; sets the number of observation levels
 SENSOR_RADIUS = 6  # DRAFT (EXP-02): Euclidean, in cells
-LINTEL_DEPTH = 2  # DRAFT (EXP-01): levels blocked above a door, counted from the ceiling
+LINTEL_DEPTH = 2  # DRAFT (EXP-01): levels blocked above a door, counted from the ceiling (0 = no lintel)
+BEAM_DEPTH = 2  # DRAFT (EXP-01): beams block the top BEAM_DEPTH levels; shelves block the levels below them
 
 # --- Observation. VIEW, VEC_DIM and HEIGHT_MAX fix the shapes; never changed once main training starts.
 VIEW = 21
@@ -62,6 +63,7 @@ MIX_PREV = 0.2  # share of episodes drawn from the stage just below, after a pro
 CHECKPOINT_PCTS = (0, 25, 50, 100)  # percent of planned total timesteps
 
 # --- Seeds. TRAIN / EVAL / VAL / HYP ranges are the ones of the pipe project (core, core3d).
+# TRAIN_SEED_RANGE = (0, 1_000_000) is half-open: draw with rng.integers(*TRAIN_SEED_RANGE), never endpoint=True.
 PRE_SEEDS = tuple(range(4_000_000, 4_000_200))  # pre-study measurements (EXP-01, EXP-02) only
 SEED_SETS = {"eval": EVAL_SEEDS, "val": VAL_SEEDS, "hyp": HYP_SEEDS, "hypx": HYP_SEEDS_EXTRA, "pre": PRE_SEEDS}
 
@@ -138,6 +140,7 @@ class EpisodeRecord:
 
     method: str  # one of METHODS
     run: str  # training run name; the method name for rule-based methods
+    pct: int | None  # checkpoint percent for "ppo" / "ppo+shield"; None for rule-based methods
     family: str  # building family, e.g. "stage4"
     seed: int
     size: int
@@ -145,6 +148,7 @@ class EpisodeRecord:
     level: float | None  # battery level (multiple of the reference battery); None when given in moves
     battery0: int
     rep: int  # repetition index when one building is rolled several times; 0 otherwise
+    sensor_radius: int  # radius the episode was run with (SENSOR_RADIUS unless a measurement overrides it)
     success: bool
     fail_reason: str | None
     steps: int  # moves made
@@ -186,6 +190,18 @@ class EpisodeRecord:
 
 
 EVAL_RECORD_COLUMNS = tuple(f.name for f in fields(EpisodeRecord))
+
+# Keys of evaluate.summarize(records) (dev2 writes, dev3 reads). Medians: steps over all episodes, battery_left
+# over successful ones; coverage_success_mean and battery_left_median are None when nothing came back.
+SUMMARY_KEYS = (
+    "n", "n_success", "return_rate", "return_ci_low", "return_ci_high",  # Wilson 95% interval
+    "eff_coverage_mean", "coverage_mean", "coverage_success_mean",
+    "steps_median", "battery_left_median",
+    "fail_returning", "fail_exploring",  # failures with returning_at_end True / False
+)
+
+# Keys of evaluate.paired_verdict(...). diffs is [(seed, policy eff_coverage - rule eff_coverage)] by seed.
+VERDICT_KEYS = ("n", "mean_policy", "mean_rule", "mean_diff", "n_pos", "n_neg", "n_tie", "p", "verdict", "diffs")
 
 TRAIN_LOG_COLUMNS = (
     "global_step",
@@ -311,3 +327,40 @@ def exp_dir(name: str) -> Path:
 
 def scene_dir(name: str) -> Path:
     return OUTPUT_ROOT / "scenes" / name
+
+
+# --- Names of evaluation records (docs/dev/02-contracts.md, section 9). One function so that dev2 (writes) and
+# dev3 (reads) never disagree.
+
+def record_name(method: str, run: str | None, family: str, seedset: str, battery: str, *,
+                pct: int | None = None, sensor_radius: int | None = None) -> str:
+    """<base>[_shield][_p<pct>]_<family>_<seedset>_<battery>[_r<radius>].
+
+    base is `run` for "ppo" / "ppo+shield" and the method name otherwise. battery is a spec: "L0.25" becomes
+    "L0250" (level x 1000, 4 digits), "B120" stays "B120". The radius part appears only when it differs from
+    SENSOR_RADIUS.
+    """
+    if method not in METHODS:
+        raise ValueError(f"unknown method {method!r}")
+    learned = method in ("ppo", "ppo+shield")
+    if learned and (not run or pct is None):
+        raise ValueError(f"{method} needs a run and a checkpoint percent")
+    if not learned and pct is not None:
+        raise ValueError(f"{method} has no checkpoint percent")
+    if seedset not in SEED_SETS:
+        raise ValueError(f"unknown seed set {seedset!r}")
+    if battery.startswith("L"):
+        tag = f"L{round(float(battery[1:]) * 1000):04d}"
+    elif battery.startswith("B") and battery[1:].isdigit():
+        tag = f"B{int(battery[1:])}"
+    else:
+        raise ValueError(f"bad battery spec {battery!r}")
+    parts = [run if learned else method]
+    if method == "ppo+shield":
+        parts.append("shield")
+    if pct is not None:
+        parts.append(f"p{int(pct):03d}")
+    parts += [family, seedset, tag]
+    if sensor_radius is not None and int(sensor_radius) != SENSOR_RADIUS:
+        parts.append(f"r{int(sensor_radius)}")
+    return "_".join(parts)

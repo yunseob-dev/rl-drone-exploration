@@ -9,7 +9,7 @@ import time
 
 import numpy as np
 
-from .contract import A_LAND, Building, EpisodeTrace, Policy
+from .contract import A_LAND, Building, EpisodeRecord, EpisodeTrace, Policy
 
 
 def run_episode(env, policy: Policy, building: Building, battery: int) -> EpisodeTrace:
@@ -45,8 +45,10 @@ def run_episode(env, policy: Policy, building: Building, battery: int) -> Episod
     )
 
 
-def replay(env, building: Building, battery: int, actions) -> EpisodeTrace:
-    """Roll recorded actions again. Raises ValueError when they do not make exactly one whole episode."""
+def replay(env, building: Building, battery: int, actions, *, expect: EpisodeRecord | None = None) -> EpisodeTrace:
+    """Roll recorded actions again. Raises ValueError when they do not make exactly one whole episode, or when
+    `expect` is given and the episode's success, fail_reason, steps or final coverage differ from that record
+    (a changed environment or generator)."""
     todo = [int(a) for a in actions]
     it = iter(todo)
 
@@ -59,11 +61,21 @@ def replay(env, building: Building, battery: int, actions) -> EpisodeTrace:
     trace = run_episode(env, recorded, building, battery)
     if len(trace.actions) != len(todo):
         raise ValueError(f"the episode ended after {len(trace.actions)} of {len(todo)} recorded actions")
+    if expect is not None:
+        got = (trace.success, trace.fail_reason, len(trace.cells) - 1)
+        want = (expect.success, expect.fail_reason, expect.steps)
+        if got != want or abs(trace.coverage[-1] - expect.coverage) > 1e-9:
+            raise ValueError(f"replay differs from the record: success, fail_reason, steps {got} vs {want}, "
+                             f"coverage {trace.coverage[-1]!r} vs {expect.coverage!r}")
     return trace
 
 
 def random_policy(seed: int) -> Policy:
-    """Uniform over the legal actions; all of its randomness comes from `seed`. For tests and as a floor."""
+    """Uniform over the legal actions; all of its randomness comes from `seed`. For tests only.
+
+    This is NOT the evaluated baseline "random" (docs/dev/02-contracts.md, section 10): that one keeps the
+    common return rule and always comes back; make_policy("random") builds it, not this function.
+    """
     rng = np.random.default_rng(seed)
 
     def policy(obs, mask, state) -> int:
