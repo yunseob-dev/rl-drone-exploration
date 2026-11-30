@@ -1,0 +1,21 @@
+[project]
+name = "drone-rl"
+version = "0.1.0"
+description = "배터리 제약 드론의 미지 건물 3D 탐사 강화학습 (고려대 심층강화학습 기말 프로젝트)"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "numpy>=2.0",
+]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/drone_rl"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
