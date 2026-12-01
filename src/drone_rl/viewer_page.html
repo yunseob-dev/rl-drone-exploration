@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>__TITLE__</title>
+<!-- 3D viewer of one episode. Owned by drone-dev3. viewer.py fills in plotly.js and the payload. -->
+<script>/*PLOTLY_JS*/</script>
+<style>
+  body { margin: 0; font-family: -apple-system, "Apple SD Gothic Neo", "NanumGothic", "Noto Sans CJK KR", sans-serif;
+         background: #fafafa; color: #222; }
+  #top { padding: 8px 14px; display: flex; flex-wrap: wrap; gap: 14px; align-items: center;
+         border-bottom: 1px solid #ddd; background: #fff; }
+  #top h1 { font-size: 15px; margin: 0; font-weight: 600; }
+  #stats { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 14px; }
+  #end { font-weight: 700; }
+  .ctl { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+  #step { width: 360px; }
+  button { font-size: 13px; padding: 3px 10px; }
+  #plot { width: 100vw; height: calc(100vh - 92px); }
+  #legend { padding: 4px 14px; font-size: 12px; color: #555; }
+  .sw { display: inline-block; width: 11px; height: 11px; vertical-align: -1px; margin: 0 4px 0 10px; }
+</style>
+</head>
+<body>
+<div id="top">
+  <h1 id="title"></h1>
+  <div class="ctl"><button id="play">재생</button>
+    <input id="step" type="range" min="0" value="0" step="1">
+    <span>속도</span><select id="speed"><option value="2">×0.2</option><option value="5">×0.5</option>
+      <option value="10" selected>×1</option><option value="25">×2.5</option><option value="60">×6</option></select></div>
+  <div class="ctl"><span>보이는 층 z ≤</span><input id="zcut" type="range" min="0" step="1"><span id="zcutv"></span></div>
+  <div class="ctl"><label><input id="ghost" type="checkbox" checked> 모르는 막힘 칸</label></div>
+  <div id="stats"></div><div id="end"></div>
+</div>
+<div id="legend">
+  <span class="sw" style="background:#3b6ea5"></span>드러난 막힘 칸 (LiDAR를 흉내 낸 시선 계산으로 본 칸, 높이별 색)
+  <span class="sw" style="background:#bbb;opacity:.6"></span>아직 모르는 실제 막힘 칸
+  <span class="sw" style="background:#e08c1e"></span>지나온 길
+  <span class="sw" style="background:#dc1e1e;border-radius:6px"></span>드론
+  <span class="sw" style="background:#28aa3c"></span>출발점(충전소). 빈칸은 그리지 않는다. 합성 생성한 건물.
+</div>
+<div id="plot"></div>
+<script>
+const P = __PAYLOAD__;
+const D = P.height, H = P.size, W = P.size, T = P.cells.length - 1;
+const grid = P.grid, rs = P.reveal_step;
+const isWall = (z, y, x) => z >= 0 && z < D && y >= 0 && y < H && x >= 0 && x < W && grid[z][y][x] === 1;
+const NB = [[0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1], [1, 0, 0], [-1, 0, 0]];  // (dz, dy, dx) as DIRS3
+// The 4 corners (x, y, z offsets) of the cube face on each side, in DIRS3 order.
+const FACE = [
+  [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]],  // y-
+  [[0, 1, 0], [0, 1, 1], [1, 1, 1], [1, 1, 0]],  // y+
+  [[0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0]],  // x-
+  [[1, 0, 0], [1, 1, 0], [1, 1, 1], [1, 0, 1]],  // x+
+  [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]],  // z+
+  [[0, 0, 0], [0, 1, 0], [1, 1, 0], [1, 0, 0]],  // z-
+];
+
+function walls() {
+  const out = [];
+  for (let z = 0; z < D; z++) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++)
+    if (grid[z][y][x] === 1) out.push([z, y, x]);
+  return out;
+}
+const WALLS = walls();
+
+// Faces of a set of cubes; a face is drawn unless the neighbour on that side is in `cover`.
+function mesh(cubes, cover, zcut) {
+  const X = [], Y = [], Z = [], I = [], J = [], K = [], C = [];
+  for (const [z, y, x] of cubes) {
+    for (let d = 0; d < 6; d++) {
+      const [dz, dy, dx] = NB[d], nz = z + dz;
+      if (nz <= zcut && cover(nz, y + dy, x + dx)) continue;
+      const b = X.length;
+      for (const [ox, oy, oz] of FACE[d]) { X.push(x + ox); Y.push(y + oy); Z.push(z + oz); C.push(z); }
+      I.push(b, b); J.push(b + 1, b + 2); K.push(b + 2, b + 3);
+    }
+  }
+  return {X, Y, Z, I, J, K, C};
+}
+
+const stepEl = document.getElementById("step"), zcutEl = document.getElementById("zcut");
+const ghostEl = document.getElementById("ghost");
+stepEl.max = T; zcutEl.max = D - 1; zcutEl.value = D - 1;
+document.getElementById("title").textContent = P.title;
+
+function frame(t) {
+  const zcut = +zcutEl.value;
+  const seen = (z, y, x) => isWall(z, y, x) && rs[z][y][x] >= 0 && rs[z][y][x] <= t;
+  const shown = WALLS.filter(([z]) => z <= zcut);
+  const known = shown.filter(([z, y, x]) => seen(z, y, x));
+  const ghost = ghostEl.checked ? shown.filter(([z, y, x]) => !seen(z, y, x)) : [];
+  const a = mesh(known, seen, zcut);
+  const g = mesh(ghost, isWall, zcut);
+  const path = P.cells.slice(0, t + 1);
+  const ctr = (k) => path.map((c) => c[k] + 0.5);
+  const [sz, sy, sx] = P.start, [dz, dy, dx] = path[path.length - 1];
+  return [
+    {type: "mesh3d", x: a.X, y: a.Y, z: a.Z, i: a.I, j: a.J, k: a.K, intensity: a.C, intensitymode: "vertex",
+     colorscale: [[0, "#2c4f7c"], [1, "#7fb3e0"]], cmin: 0, cmax: Math.max(1, D - 1), showscale: false,
+     flatshading: true, lighting: {ambient: 0.55, diffuse: 0.8, specular: 0.05}, hoverinfo: "skip", name: "seen"},
+    {type: "mesh3d", x: g.X, y: g.Y, z: g.Z, i: g.I, j: g.J, k: g.K, color: "#b0b0b0", opacity: 0.12,
+     flatshading: true, hoverinfo: "skip", name: "unknown"},
+    {type: "scatter3d", mode: "lines", x: ctr(2), y: ctr(1), z: ctr(0), line: {color: "#e08c1e", width: 5},
+     hoverinfo: "skip", name: "path"},
+    {type: "scatter3d", mode: "markers", x: [sx + 0.5], y: [sy + 0.5], z: [sz + 0.5],
+     marker: {size: 6, color: "#28aa3c", symbol: "square"}, hoverinfo: "skip", name: "start"},
+    {type: "scatter3d", mode: "markers", x: [dx + 0.5], y: [dy + 0.5], z: [dz + 0.5],
+     marker: {size: 7, color: "#dc1e1e"}, hoverinfo: "skip", name: "drone"},
+  ];
+}
+
+const layout = {
+  uirevision: "keep", showlegend: false, margin: {l: 0, r: 0, t: 0, b: 0}, paper_bgcolor: "#fafafa",
+  scene: {aspectmode: "data", camera: {eye: {x: -1.3, y: -1.6, z: 1.3}},
+          xaxis: {title: "x", range: [0, W]}, yaxis: {title: "y", range: [0, H], autorange: "reversed"},
+          zaxis: {title: "z", range: [0, D]}},
+};
+
+function show(t) {
+  t = Math.max(0, Math.min(T, t));
+  stepEl.value = t;
+  document.getElementById("zcutv").textContent = zcutEl.value;
+  const b = P.battery[t], m = b - P.dist_home[t];
+  document.getElementById("stats").textContent =
+    `step ${t}/${T}  cov ${P.coverage[t].toFixed(2)}  batt ${b}/${P.battery0}  margin ${m}`;
+  document.getElementById("end").textContent = t === T ? (P.success ? "LANDED" : "BATTERY OUT") : "";
+  Plotly.react("plot", frame(t), layout, {displaylogo: false, responsive: true});
+}
+
+let timer = null;
+const playEl = document.getElementById("play"), speedEl = document.getElementById("speed");
+function stop() { clearInterval(timer); timer = null; playEl.textContent = "재생"; }
+function play() {
+  if (+stepEl.value >= T) show(0);
+  playEl.textContent = "멈춤";
+  timer = setInterval(() => { if (+stepEl.value >= T) stop(); else show(+stepEl.value + 1); },
+                      1000 / +speedEl.value);
+}
+playEl.onclick = () => (timer ? stop() : play());
+speedEl.onchange = () => { if (timer) { stop(); play(); } };
+stepEl.oninput = () => { stop(); show(+stepEl.value); };
+zcutEl.oninput = () => show(+stepEl.value);
+ghostEl.onchange = () => show(+stepEl.value);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowRight") { stop(); show(+stepEl.value + 1); }
+  if (e.key === "ArrowLeft") { stop(); show(+stepEl.value - 1); }
+  if (e.key === " ") { e.preventDefault(); timer ? stop() : play(); }
+});
+show(0);
+</script>
+</body>
+</html>
