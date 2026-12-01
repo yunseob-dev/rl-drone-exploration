@@ -44,5 +44,23 @@
       0.125,
       0.75
     ]
+  },
+  "imitation": {
+    "decisions": 85147,
+    "decisions_with_candidates": 83147,
+    "episodes": 2000,
+    "mean_episode_return": 8.703032814673588,
+    "accuracy_first": 0.996776819229126,
+    "policy_loss": 0.5460511445999146,
+    "value_mse": 0.42377179861068726,
+    "settings": {
+      "epochs": 30,
+      "batch_size": 256,
+      "learning_rate": 0.001,
+      "smoothing": 0.1,
+      "value_coef": 0.5,
+      "optimizer": "Adam"
+    },
+    "seconds": 697.3555640290001
   }
 }
