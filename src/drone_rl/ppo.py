@@ -34,6 +34,10 @@ ENT_COEF = 0.01
 TORCH_THREADS = 2
 FEATURES_DIM = 128
 
+# High-level (decision 24) settings, DRAFT; chosen by dev1 for episodes of tens of decisions (see train docstring).
+HL_SETTINGS = dict(gamma=1.0, n_steps=256, batch_size=256, n_epochs=10, ent_coef=0.01, learning_rate=3e-4)
+HL_NET_ARCH = [128, 128]
+
 
 class SmallCNN(BaseFeaturesExtractor):
     """map (3 * height_max, VIEW, VIEW) through a small CNN, vec (VEC_DIM,) through a linear layer -> FEATURES_DIM."""
@@ -169,10 +173,20 @@ def _save(model, run: str, pct: int, on_checkpoint=None, state: dict | None = No
     return path
 
 
-def _make_env(k: int, **env_kwargs) -> Callable:
+def _make_env(k: int, kind: str = "cnn", **env_kwargs) -> Callable:
     def thunk():
+        if kind == "hl":
+            from .macro import HighLevelEnv
+            return HighLevelEnv(StageSampler(k), **env_kwargs)
         return DroneExploreEnv(StageSampler(k), **env_kwargs)
     return thunk
+
+
+def make_hl_model(env, seed: int = 0, **overrides) -> MaskablePPO:
+    """MaskablePPO with an MLP over the (HL_OBS_DIM,) decision vector and the DRAFT HL_SETTINGS."""
+    kw = dict(HL_SETTINGS, seed=seed, device="cpu", verbose=0, policy_kwargs=dict(net_arch=HL_NET_ARCH))
+    kw.update(overrides)
+    return MaskablePPO("MlpPolicy", env, **kw)
 
 
 def make_model(env, seed: int = 0, **overrides) -> MaskablePPO:
@@ -188,7 +202,7 @@ def make_model(env, seed: int = 0, **overrides) -> MaskablePPO:
 def train(run: str, *, stages=(1, 2, 3, 4), total_steps: int, seed: int = 0, n_envs: int = 4,
           vec_env: str = "dummy", on_checkpoint=None, resume: bool = False, meta_extra: dict | None = None,
           landing_bonus: float = 0.0, outage_keep: float = 0.0, init_from: str | None = None,
-          **model_overrides) -> None:
+          kind: str = "cnn", **model_overrides) -> None:
     """Train `run` through `stages`; checkpoints at CHECKPOINT_PCTS, one log row per rollout.
 
     vec_env ("dummy" | "subproc"), on_checkpoint(run, pct, path) and resume are additions with defaults: the training
@@ -197,6 +211,8 @@ def train(run: str, *, stages=(1, 2, 3, 4), total_steps: int, seed: int = 0, n_e
     landing_bonus / outage_keep go to every DroneExploreEnv (training-only reward variants, decision 22).
     init_from="<run>:<pct>" starts a new run from that checkpoint's model and its curriculum stage and window;
     the new run counts its own total_steps from 0.
+    kind="hl" trains the high-level policy (macro.HighLevelEnv, MLP, HL_SETTINGS); steps and episode lengths in
+    the log are then decisions, not primitive moves.
     resume=True continues from the latest checkpoint of `run` (model, curriculum stage and window, episode count);
     rows of train.csv written after that checkpoint are dropped. The environments are reseeded with
     seed + checkpoint step, so a resumed run is reproducible but not identical to an uninterrupted one.
@@ -208,10 +224,14 @@ def train(run: str, *, stages=(1, 2, 3, 4), total_steps: int, seed: int = 0, n_e
     log.parent.mkdir(parents=True, exist_ok=True)
     args = dict(run=run, stages=list(stages), total_steps=total_steps, seed=seed, n_envs=n_envs, vec_env=vec_env,
                 torch_threads=TORCH_THREADS,
-                settings={**dict(gamma=GAMMA, n_steps=N_STEPS, batch_size=BATCH_SIZE, n_epochs=N_EPOCHS,
-                                 ent_coef=ENT_COEF), **model_overrides},
+                kind=kind,
+                settings={**(dict(HL_SETTINGS, net_arch=HL_NET_ARCH) if kind == "hl" else
+                             dict(gamma=GAMMA, n_steps=N_STEPS, batch_size=BATCH_SIZE, n_epochs=N_EPOCHS,
+                                  ent_coef=ENT_COEF)), **model_overrides},
                 landing_bonus=landing_bonus, outage_keep=outage_keep, init_from=init_from, **(meta_extra or {}))
-    env_kwargs = dict(landing_bonus=landing_bonus, outage_keep=outage_keep)
+    if kind not in ("cnn", "hl"):
+        raise ValueError(f"kind must be 'cnn' or 'hl', got {kind!r}")
+    env_kwargs = dict(kind=kind, landing_bonus=landing_bonus, outage_keep=outage_keep)
     found = _latest_checkpoint(run) if resume else None
     if resume and found is None:
         raise FileNotFoundError(f"no checkpoint with a state file to resume {run} from")
@@ -242,7 +262,7 @@ def train(run: str, *, stages=(1, 2, 3, 4), total_steps: int, seed: int = 0, n_e
             model.num_timesteps = 0  # the new run counts its own steps
             print(f"[{run}] initialised from {init_from} (stage {cur.stage}, window {len(cur.window)})", flush=True)
         else:
-            model = make_model(venv, seed=seed, **model_overrides)
+            model = (make_hl_model if kind == "hl" else make_model)(venv, seed=seed, **model_overrides)
         _save(model, run, 0, on_checkpoint, {"num_timesteps": 0, "stage_idx": cur.idx, "stages": list(stages),
                                              "window": [list(w) for w in cur.window], "episodes": 0,
                                              "elapsed": 0.0})
@@ -301,13 +321,18 @@ def _truncate_log(log: Path, step: int) -> None:
         w.writerows(rows)
 
 
-def load_policy(path, *, deterministic: bool = True) -> c.Policy:
-    """A deterministic policy(obs, mask, state) from a checkpoint; it applies the mask it is given.
+def load_policy(path, *, deterministic: bool = True, shield: bool = False) -> c.Policy:
+    """policy(obs, mask, state) from a checkpoint; it applies the mask it is given.
 
+    A high-level model (observation space (HL_OBS_DIM,)) comes back as macro.HLPolicy (shield=True filters its
+    candidates for ppo+shield); a primitive model as a closure over model.predict (its shield lives in the env).
     deterministic=False samples the action instead (diagnostics only, scripts/eval_policy.py --stochastic; it draws
     from torch's global generator, which the caller seeds). Evaluation and verdicts always use the default."""
     torch.set_num_threads(1)  # evaluation runs one episode at a time; more threads only fight each other
     model = MaskablePPO.load(str(path), device="cpu")
+    if tuple(model.observation_space.shape or ()) == (c.HL_OBS_DIM,):
+        from .macro import HLPolicy
+        return HLPolicy(model, deterministic=deterministic, shield=shield)
 
     def policy(obs, mask, state) -> int:
         action, _ = model.predict(obs, action_masks=np.asarray(mask, dtype=bool), deterministic=deterministic)
