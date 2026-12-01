@@ -91,3 +91,10 @@ def test_decision_recorder_does_not_change_the_episode():
     dec = rcd.per_step(len(wrapped.cells) - 1)
     assert len(dec) == len(wrapped.cells) and dec[0] is not None and rcd.n_decisions >= 1
     assert all(d["goal"] is None or d["goal"] == d["cands"][d["rank"]] for d in dec)
+
+
+def test_still_steps():
+    import scene11_select_choice as s11
+
+    assert s11.still_steps([3, 5, 40, 41, 90], 99) == [3, 40, 90]
+    assert s11.still_steps([3, 5], 99) == [3]
