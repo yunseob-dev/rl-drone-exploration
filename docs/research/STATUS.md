@@ -36,7 +36,7 @@
 | 10 | `02.Decisions/` | [[01.drone-exploration-topic]] | 주제와 새 저장소 | 사용자 확정 |
 | 11 | `02.Decisions/` | [[02.docs-structure]] | 문서 구조와 규칙 | 사용자 확정 |
 | 12 | `02.Decisions/` | [[03.project-name]] | 프로젝트 명칭 | 사용자 확정 |
-| 13 | `02.Decisions/` | [[04.return-decision-by-policy]] | 귀환 판단은 정책이 배운다 | 사용자 확정 |
+| 13 | `02.Decisions/` | [[04.return-decision-by-policy]] | 귀환 판단은 정책이 배운다 | 사용자 확정. 행동은 [[24.high-level-frontier-action]], 귀환 판단은 [[25.selection-only-policy-with-return-shield]]가 대체 |
 | 14 | `02.Decisions/` | [[05.effective-coverage-metric]] | 주 지표는 유효 탐사율 하나 | 사용자 확정 |
 | 15 | `02.Decisions/` | [[06.partial-height-3d]] | 3D는 한 층 + 높이의 일부만 막는 것 | 사용자 확정 |
 | 16 | `02.Decisions/` | [[07.dev-sessions-and-branches]] | 세션 분할과 브랜치 운영 | **조율 세션이 정함** (사용자 위임) |
@@ -55,12 +55,14 @@
 | 18l | `02.Decisions/` | [[21.parallel-training-sessions]] | 32칸 본 학습과 seed 반복을 관문 3과 병렬로 별도 세션에서 | 방향은 사용자, 세부는 조율 세션 (2026-12-01) |
 | 18m | `02.Decisions/` | [[22.gate3-fail-parallel-remedies]] | 관문 3 실패: 연장 학습, 착륙 보너스, 소진 벌 절반을 병렬로 | 사용자 확정 (권고 채택, 2026-12-01) |
 | 18n | `02.Decisions/` | [[23.commit-author-is-user]] | 커밋 작성자는 사용자 계정, 서명 끔, 기존 이력은 32칸 학습이 끝난 뒤 재작성 | 사용자 확정 (2026-12-01). 이력 재작성은 아직 안 함 |
-| 18o | `02.Decisions/` | [[24.high-level-frontier-action]] | 관문 3 실패 뒤 행동을 상위 행동(경계 후보 8개 + 귀환)으로. 04의 행동 부분을 대체 | 사용자 확정 (권고 채택, 2026-12-01). 세부는 조율 세션 |
+| 18o | `02.Decisions/` | [[24.high-level-frontier-action]] | 관문 3 실패 뒤 행동을 상위 행동(경계 후보 8개 + 귀환)으로. 04의 행동 부분을 대체 | 사용자 확정 (권고 채택, 2026-12-01). 세부는 조율 세션. 후보 수·귀환·관측·신경망은 [[25.selection-only-policy-with-return-shield]]가 대체 |
+| 18p | `02.Decisions/` | [[25.selection-only-policy-with-return-shield]] | 귀환은 규칙이 보장하고 정책은 어느 경계로 갈지만 배운다. 후보 16개, 후보별 공유 점수망, `gainlos` 흉내에서 시작. 04의 귀환 판단과 24의 1·2·4번을 대체 | 사용자 확정 (drone-rnd 권고 채택, 2026-12-01). 설계는 drone-rnd, 구현은 조율 세션 |
 | 18e | `02.Decisions/` | [[14.env-speed-absolute-threshold]] | 환경 속도 기준을 배관 환경과의 비교 대신 초당 500걸음으로 | 사용자 요청으로 방향을 정하고 숫자는 조율 세션이 정함 |
 | 19 | `03.Experiments/` | `EXP-01_env-speed-and-3d-check/` | 환경 속도, 높이의 뜻 | 측정 끝, 결과 문서 있음 (2026-12-01). 관문 1 통과 |
 | 20 | `03.Experiments/` | `EXP-02_baseline-headroom/` | 규칙 기반 탐사가 어디까지 하는가 | 측정 끝, 결과 문서 있음 (2026-12-01). 관문 2 통과 |
 | 21 | `03.Experiments/` | `EXP-03_rl-vs-frontier/00_실험_설계.md` | 가설 판정 | 판정 기준 고정 (2026-12-01). 측정 전 |
-| 21a | `03.Experiments/` | `EXP-04_candidate-ceiling-and-tight-training/00_실험_설계.md` | 진단: 후보 8개 안의 천장, 빠듯한 배터리로 16칸 재학습 | 측정 끝, 결과 문서 있음 (2026-12-01). 천장: 32칸 L0.25 `oracle_cand8` − `gainlos` +5.64%p ("넘을 자리가 있다"). 재학습: `hl_tight_16` 귀환 0.98~1.00이지만 유효 탐사율이 `gainlos`보다 7~10%p 낮음 ("배터리 분포가 원인의 일부"). 다음 방향은 drone-rnd 검토 뒤 사용자 결정 |
+| 21a | `03.Experiments/` | `EXP-04_candidate-ceiling-and-tight-training/00_실험_설계.md` | 진단: 후보 8개 안의 천장, 빠듯한 배터리로 16칸 재학습 | 측정 끝, 결과 문서 있음 (2026-12-01). 천장: 32칸 L0.25 `oracle_cand8` − `gainlos` +5.64%p ("넘을 자리가 있다"). 재학습: `hl_tight_16` 귀환 0.98~1.00이지만 유효 탐사율이 `gainlos`보다 7~10%p 낮음 ("배터리 분포가 원인의 일부"). 다음 방향은 [[25.selection-only-policy-with-return-shield]]로 정해짐 |
+| 21b | `03.Experiments/` | `EXP-05_selection-policy-16-trial/00_실험_설계.md` | 선택만 배우는 정책의 16칸 시험. 통과하면 32칸 본 학습 | 읽는 기준 고정 (2026-12-01). 측정 전 |
 
 ### `docs/dev/` (과정 층)
 
