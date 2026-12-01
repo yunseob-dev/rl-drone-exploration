@@ -1,0 +1,272 @@
+"""frontier.py (dev2): docs/dev/04-test-plan.md, "frontier.py", and invariants 12-14.
+
+Before env.py and building.py are merged these run on contract.fixture_building / parse_building and the stand-in
+drone_rl.fake_env.FakeEnv (its sensor sees only the 6 neighbours). The stage-2 runs move here once they exist.
+"""
+from __future__ import annotations
+
+import itertools
+
+import numpy as np
+import pytest
+
+from drone_rl import contract as c
+from drone_rl import frontier as f
+from drone_rl.fake_env import FakeEnv
+from drone_rl.rollout import run_episode
+
+TWO_ROOMS = c.parse_building([
+    ["#######", "#S..#.#", "#.....#", "#..#..#", "####..#", "#.....#", "#######"],
+    ["#######", "#...#.#", "#...###", "#..#..#", "####..#", "#.....#", "#######"],
+    ["#######", "#######", "#######", "#######", "####..#", "#.....#", "#######"],
+], seed=11)
+
+TALL = c.parse_building([
+    ["S..#", "...#", "#..#", "####"],
+    ["...#", "#..#", "#...", "##.."],
+    ["..##", "....", "#..#", "#..."],
+    ["....", ".#..", "....", "...."],
+    ["#...", "##..", ".#..", "#..."],
+], seed=12)
+
+BUILDINGS = [c.fixture_building(), TWO_ROOMS, TALL]
+DETERMINISTIC = ["nearest", "gain"]
+LEVELS = (0.25, 0.5, 1.0)
+
+
+def policy(method, seed=0):
+    return f.make_frontier_policy(method, seed)
+
+
+def roll(method, building, battery, seed=0):
+    return run_episode(FakeEnv(), policy(method, seed), building, battery)
+
+
+def state(known, pos, start=None, battery=100, home=None):
+    known = np.asarray(known, dtype=np.uint8)
+    start = pos if start is None else start
+    if home is None:
+        home = c.bfs_distances3(c.passable(known), start)
+    return c.ExploreState(known, np.where(known != c.K_UNKNOWN, 0, -1).astype(np.int32), home.astype(np.int32),
+                          pos, start, battery, battery, 0)
+
+
+# --- 1. frontier cells
+
+def test_frontier_cells_match_a_hand_map():
+    U, F, B = c.K_UNKNOWN, c.K_FREE, c.K_BLOCKED
+    known = np.array([[[F, F, F, U],
+                       [F, F, B, U],
+                       [F, F, F, F],
+                       [B, B, B, B]],
+                      [[F, F, F, F],
+                       [F, F, F, F],
+                       [F, F, F, F],
+                       [U, F, F, F]]], dtype=np.uint8)
+    got = [tuple(int(v) for v in r) for r in f.frontier_cells(known)]
+    want = [(0, 0, 2), (0, 2, 3), (1, 0, 3), (1, 1, 3), (1, 2, 0), (1, 3, 1)]
+    assert got == want
+    assert got == sorted(got)
+    assert f.frontier_cells(np.full((2, 3, 3), c.K_FREE, dtype=np.uint8)).shape == (0, 3)
+
+
+def test_frontier_cells_ignore_the_outside_of_the_building():
+    known = np.full((1, 3, 3), c.K_FREE, dtype=np.uint8)
+    assert len(f.frontier_cells(known)) == 0  # the edge of the grid is not unknown
+
+
+# --- 2. invariant 12: every method comes back
+
+@pytest.mark.parametrize("building", BUILDINGS, ids=["fixture", "two_rooms", "tall"])
+@pytest.mark.parametrize("level", LEVELS)
+@pytest.mark.parametrize("method", DETERMINISTIC)
+def test_deterministic_methods_always_come_back(method, level, building):
+    trace = roll(method, building, c.battery_for(building, level))
+    assert trace.success and trace.fail_reason is None
+    assert trace.cells[-1] == building.start and trace.actions[-1] == c.A_LAND
+
+
+@pytest.mark.parametrize("building", BUILDINGS, ids=["fixture", "two_rooms", "tall"])
+@pytest.mark.parametrize("level", LEVELS)
+def test_random_always_comes_back(level, building):
+    for seed in range(5):
+        trace = roll("random", building, c.battery_for(building, level), seed=seed)
+        assert trace.success, seed
+
+
+@pytest.mark.parametrize("method", DETERMINISTIC + ["random"])
+def test_every_battery_from_0_to_40_comes_back(method):
+    b = c.fixture_building()
+    for battery in range(41):
+        trace = roll(method, b, battery, seed=battery)
+        assert trace.success, battery
+        assert min(left - home for left, home in zip(trace.battery, trace.dist_home)) >= 0
+
+
+# --- 3. invariants 13 and 14
+
+@pytest.mark.parametrize("method", DETERMINISTIC + ["random"])
+def test_same_building_battery_policy_gives_the_same_episode(method):
+    b = c.fixture_building()
+    one, two = roll(method, b, 30, seed=7), roll(method, b, 30, seed=7)
+    assert one.actions == two.actions and one.cells == two.cells
+
+
+@pytest.mark.parametrize("method", DETERMINISTIC + ["random"])
+def test_unseen_cells_of_the_true_map_do_not_change_the_episode(method):
+    b = c.fixture_building()
+    first = roll(method, b, 12, seed=3)
+    unseen = np.argwhere(first.reveal_step < 0)
+    assert len(unseen) > 20
+    grid = np.array(b.grid)
+    for cell in unseen:  # flip every cell the drone never saw
+        grid[tuple(cell)] = c.WALL if grid[tuple(cell)] == c.FREE else c.FREE
+    other = c.finish_building(grid, b.start, b.seed)
+    second = roll(method, other, 12, seed=3)
+    assert second.actions == first.actions and second.cells == first.cells
+    assert other.n_reachable != b.n_reachable  # the true maps really differ
+
+
+def test_policies_are_pure_functions_of_the_state():
+    b = TWO_ROOMS
+    env = FakeEnv()
+    env.reset(options={"building": b, "battery": 40})
+    for method in DETERMINISTIC:
+        p = policy(method)
+        a = [p({}, env.action_masks(), env.state()) for _ in range(3)]
+        assert len(set(a)) == 1
+
+
+# --- 4, 5. ample battery, empty battery
+
+@pytest.mark.parametrize("method", DETERMINISTIC)
+@pytest.mark.parametrize("building", BUILDINGS, ids=["fixture", "two_rooms", "tall"])
+def test_ample_battery_explores_everything_and_lands(method, building):
+    trace = roll(method, building, 20 * building.n_reachable)
+    assert trace.success
+    assert trace.coverage[-1] == pytest.approx(1.0)
+
+
+@pytest.mark.parametrize("method", DETERMINISTIC + ["random"])
+def test_zero_battery_lands_at_once(method):
+    trace = roll(method, c.fixture_building(), 0)
+    assert trace.actions == [c.A_LAND] and trace.success
+
+
+# --- 6. tie rules
+
+def test_equal_frontiers_go_to_the_smaller_cell():
+    U, F = c.K_UNKNOWN, c.K_FREE
+    known = [[[U, U, U], [F, F, F], [U, U, U]]]
+    s = state(known, (0, 1, 1))
+    for method in DETERMINISTIC:
+        assert policy(method)({}, np.ones(c.N_ACTIONS, bool), s) == 2  # (0, 1, 0) beats (0, 1, 2): move x - 1
+
+
+def test_first_step_tie_goes_to_the_lower_direction():
+    grid = np.full((2, 3, 3), c.FREE, dtype=np.uint8)
+    # (0,0,0) -> (1,1,1): y+1 (1), x+1 (3) and up (4) all start a shortest path
+    assert f.first_step(grid, (0, 0, 0), (1, 1, 1)) == 1
+    grid[0, 1, 0] = c.WALL
+    assert f.first_step(grid, (0, 0, 0), (1, 1, 1)) == 3
+    grid[0, 0, 1] = c.WALL
+    assert f.first_step(grid, (0, 0, 0), (1, 1, 1)) == 4
+
+
+def test_pick_best_compares_fractions_exactly():
+    cells = np.array([[0, 0, 0], [0, 0, 1], [0, 0, 2], [0, 0, 3]])
+    # 1/3 vs 2/6 vs 3/9: equal; smaller P wins
+    assert f.pick_best(cells[:3], np.array([2, 1, 3]), np.array([6, 3, 9])) == (0, 0, 1)
+    # same ratio and same P: lexicographic
+    assert f.pick_best(cells[[3, 2]][::-1], np.array([4, 4]), np.array([2, 2])) == (0, 0, 2)
+    # a ratio that float division would get wrong by rounding still compares exactly
+    big = 10 ** 17
+    assert f.pick_best(cells[:2], np.array([big + 1, big]), np.array([big, big - 1])) == (0, 0, 1)
+    # nearest: -P
+    assert f.pick_best(cells, np.array([-3, -2, -2, -5]), np.ones(4, int)) == (0, 0, 1)
+
+
+def test_home_step_goes_one_closer_and_lands_on_the_start():
+    F = c.K_FREE
+    known = np.full((1, 2, 3), F, dtype=np.uint8)
+    s = state(known, (0, 1, 2), start=(0, 0, 0), battery=3)
+    assert f.home_step(s, s.dist_home) == 0  # y - 1 (H 2) beats x - 1 (H 2) by direction number
+    s0 = state(known, (0, 0, 0))
+    assert f.home_step(s0, s0.dist_home) == c.A_LAND
+
+
+def test_no_candidate_within_battery_heads_home():
+    U, F = c.K_UNKNOWN, c.K_FREE
+    known = np.array([[[F, F, F, F, U]]], dtype=np.uint8)
+    # drone at x = 2, start at x = 0; the frontier (x = 3) needs P 1 + H 3 = 4
+    s = state(known, (0, 0, 2), start=(0, 0, 0), battery=3)
+    for method in DETERMINISTIC + ["random"]:
+        assert policy(method)({}, np.array([0, 0, 1, 1, 0, 0, 0], bool), s) == 2
+    s4 = state(known, (0, 0, 2), start=(0, 0, 0), battery=4)
+    for method in DETERMINISTIC:
+        assert policy(method)({}, np.array([0, 0, 1, 1, 0, 0, 0], bool), s4) == 3
+
+
+# --- 7. gain scores
+
+def test_ball_offsets_match_the_sensor_ball():
+    assert len(f.ball_offsets(6)) == 925  # N of RayTable at radius 6 (02-contracts.md, section 5)
+    assert len(f.ball_offsets(1)) == 7
+    assert len(f.ball_offsets(0)) == 1
+    off = [tuple(int(v) for v in o) for o in f.ball_offsets(3)]
+    assert off == sorted(off)
+
+
+def test_gain_scores_count_unknown_cells_in_the_ball_by_hand():
+    rng = np.random.default_rng(0)
+    known = rng.choice([c.K_UNKNOWN, c.K_FREE, c.K_BLOCKED], size=(4, 6, 6)).astype(np.uint8)
+    cells = np.array([[0, 0, 0], [2, 3, 3], [3, 5, 1]])
+    for r in (1, 2, 3):
+        got = f.gain_scores(known, cells, f.ball_offsets(r))
+        for cell, g in zip(cells, got):
+            want = sum(
+                1 for z, y, x in itertools.product(range(4), range(6), range(6))
+                if (z - cell[0]) ** 2 + (y - cell[1]) ** 2 + (x - cell[2]) ** 2 <= r * r and known[z, y, x] == c.K_UNKNOWN
+            )
+            assert g == want
+
+
+def test_gain_prefers_more_unknown_per_step():
+    U, F, B = c.K_UNKNOWN, c.K_FREE, c.K_BLOCKED
+    # left frontier (x = 0) sees one unknown column, right frontier (x = 4) at the same distance sees a big unknown
+    # block; nearest takes the smaller cell (left), gain the right.
+    known = np.full((1, 5, 9), B, dtype=np.uint8)
+    known[0, 2, 1:6] = F
+    known[0, 2, 0] = U
+    known[0, :, 6:] = U
+    s = state(known, (0, 2, 3), battery=50)
+    mask = np.ones(c.N_ACTIONS, bool)
+    # frontiers: (0,2,1) P 2 and (0,2,5) P 2
+    assert policy("nearest")({}, mask, s) == 2
+    assert policy("gain")({}, mask, s) == 3
+
+
+# --- 9. random
+
+def test_random_never_takes_a_masked_or_unknown_neighbour():
+    U, F = c.K_UNKNOWN, c.K_FREE
+    known = np.full((2, 3, 3), F, dtype=np.uint8)
+    known[0, 1, 2] = U  # x + 1 of the drone is unknown: H = -1
+    pos = (0, 1, 1)
+    s = state(known, pos, start=(0, 1, 0), battery=10)
+    mask = np.array([True, False, True, True, True, False, False])  # y + 1 masked
+    seen = set()
+    for seed in range(200):
+        seen.add(policy("random", seed)({}, mask, s))
+    assert seen == {0, 2, 4}
+
+
+def test_random_draws_from_its_seed_only():
+    b = TWO_ROOMS
+    a = [roll("random", b, 30, seed=s).actions for s in (1, 1, 2)]
+    assert a[0] == a[1] and a[0] != a[2]
+
+
+def test_unknown_method_raises():
+    with pytest.raises(ValueError):
+        f.make_frontier_policy("greedy")
