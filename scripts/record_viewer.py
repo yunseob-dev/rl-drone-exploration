@@ -190,6 +190,35 @@ def _record(trace: c.EpisodeTrace, what: dict, args) -> list[np.ndarray]:
     return frames
 
 
+def hstack_videos(paths, out: Path, *, fps: int, width: int = 960, gap: int = 8, still: Path | None = None) -> int:
+    """Put MP4s side by side, each scaled to `width`, streaming frame by frame. A shorter video keeps showing
+    its last frame. Returns the frame count; with `still`, the last combined frame is also saved as PNG."""
+    readers = [iio2.get_reader(p) for p in paths]
+    try:
+        counts = [r.count_frames() for r in readers]
+        last = [None] * len(readers)
+        n = max(counts)
+        with iio2.get_writer(out, fps=fps, codec="libx264", quality=8, macro_block_size=1,
+                             ffmpeg_log_level="error") as w:
+            for i in range(n):
+                parts = []
+                for k, r in enumerate(readers):
+                    if i < counts[k]:
+                        im = Image.fromarray(r.get_data(i))
+                        last[k] = np.asarray(im.resize((width, round(im.height * width / im.width)), Image.LANCZOS))
+                    if k:
+                        parts.append(np.full((last[k].shape[0], gap, 3), 255, np.uint8))
+                    parts.append(last[k])
+                frame = np.concatenate(parts, axis=1)
+                w.append_data(frame)
+        if still is not None:
+            iio.imwrite(still, frame)
+    finally:
+        for r in readers:
+            r.close()
+    return n
+
+
 def viewer_still(frame, path: Path) -> Path:
     iio.imwrite(path, frame)
     return path

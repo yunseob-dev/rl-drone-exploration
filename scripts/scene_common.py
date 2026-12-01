@@ -223,7 +223,10 @@ def pair_scene(out: Path, prefix: str, recs: dict, *, title: str, fake: bool, wi
     write_gif(frames, out / f"{prefix}side_by_side.gif", fake=fake)
     record.write_still(frames[-1], out / f"{prefix}side_by_side_last.png")
     if with_video:
+        import record_viewer
+
         fam, seed, _ = seeds.pop()
+        mp4s = []
         for lab, tr in traces.items():
             safe = "".join(ch if ch.isalnum() else "_" for ch in lab).strip("_")
             video_title = tag(f"{lab}  {fam}:{seed}  {title.split('  ')[-1]}  {end_note(tr)}", fake)
@@ -231,6 +234,10 @@ def pair_scene(out: Path, prefix: str, recs: dict, *, title: str, fake: bool, wi
                                what={"label": lab, "method": recs[lab].method, "run": recs[lab].run,
                                      "pct": recs[lab].pct, "building": f"{fam}:{seed}",
                                      "battery0": recs[lab].battery0}, **(video_options or {}))
+            mp4s.append(out / f"{prefix}{safe}_3d" / f"{prefix}{safe}_3d.mp4")
+        fps = (FAKE_VIDEO if fake else {}).get("fps") or (video_options or {}).get("fps") or 30
+        record_viewer.hstack_videos(mp4s, out / f"{prefix}side_by_side_3d.mp4", fps=fps,
+                                    still=out / f"{prefix}side_by_side_3d_last.png")
     return traces
 
 
