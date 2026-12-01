@@ -140,3 +140,27 @@ def test_command_line_prints_each_step(mh, capsys):
     assert "C_BATTERY (stage4, pre, n 5): median" in out
     assert "stage4 L1: nearest" in out and "strongest" in out and "oracle below rule on" in out
     assert out.count("stage ") >= 7
+
+
+def test_one_meta_per_step_and_stages_reuse_levels_records(mh, monkeypatch, capsys):
+    calls = []
+
+    def fake_meta(**extra):
+        calls.append(1)
+        return {"commit": "abc", "dirty": False, **extra}
+
+    monkeypatch.setattr(c, "run_meta", fake_meta)
+    mh.run_levels("stage2", 2, None, (0.5,), ("nearest",))
+    assert len(calls) == 1  # taken once, before anything is written
+    name = c.record_name("nearest", None, "stage2", "pre", "L0.5")
+    meta = json.loads((c.eval_records_path(name).parent / "meta.json").read_text())
+    assert meta["commit"] == "abc" and meta["dirty"] is False and meta["c_battery"] == c.C_BATTERY
+    before = c.eval_records_path(name).read_text()
+    capsys.readouterr()
+    rows = mh.run_stages(1)
+    assert f"reusing {name}" in capsys.readouterr().out
+    assert c.eval_records_path(name).read_text() == before  # not rolled again, not rewritten
+    assert len(calls) == 2
+    assert rows[1]["eff_coverage_mean"] == ev.summarize(ev.load_records(name))["eff_coverage_mean"]
+    step = json.loads((c.exp_dir(mh.EXP) / "meta_stages.json").read_text())
+    assert step["step"] == "stages" and step["commit"] == "abc"

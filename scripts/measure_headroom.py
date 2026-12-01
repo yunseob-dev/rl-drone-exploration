@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import json
 import math
 import multiprocessing as mp
 import statistics
@@ -90,14 +91,26 @@ def c_battery_row(job: tuple) -> dict:
             "dist_home_t95": dh, "ratio": ratio, "success": trace.success}
 
 
-def write_meta(step: str, **extra) -> None:
-    """meta.json in exp_dir (the latest step) and a copy meta_<step>.json that the next step does not overwrite."""
-    out = c.exp_dir(EXP)
-    path = c.write_run_meta(out, step=step, **extra)
-    (out / f"meta_{step}.json").write_text(path.read_text())
-    if c.run_meta()["dirty"]:
+def start_meta() -> dict:
+    """contract.run_meta() taken before a step writes anything; every meta of the step uses it.
+
+    Taken later, the dirty check would also see the step's own output files (tracked once committed) and call
+    clean code dirty.
+    """
+    base = c.run_meta()
+    if base["dirty"]:
         print("WARNING: tracked files differ from the commit (dirty); results measured this way are not used",
               file=sys.stderr)
+    return base
+
+
+def write_meta(base: dict, step: str, **extra) -> None:
+    """meta.json in exp_dir (the latest step) and a copy meta_<step>.json that the next step does not overwrite."""
+    out = c.exp_dir(EXP)
+    out.mkdir(parents=True, exist_ok=True)
+    text = json.dumps({**base, "step": step, **extra}, ensure_ascii=False, indent=2, default=str) + "\n"
+    (out / "meta.json").write_text(text)
+    (out / f"meta_{step}.json").write_text(text)
 
 
 def pool_map(fn, jobs, workers: int):
@@ -108,6 +121,7 @@ def pool_map(fn, jobs, workers: int):
 
 
 def run_c_battery(family: str, workers: int, radius: int | None) -> dict:
+    base = start_meta()
     k = ev.parse_family(family)
     jobs = [(k, s, radius) for s in sorted(c.SEED_SETS[SEEDSET])]
     rows = pool_map(c_battery_row, jobs, workers)
@@ -120,7 +134,7 @@ def run_c_battery(family: str, workers: int, radius: int | None) -> dict:
     q1, med, q3 = (float(v) for v in np.percentile(ratios, [25, 50, 75])) if ratios else (None,) * 3
     stats = {"n": len(rows), "n_reached": len(ratios), "n_not_reached": len(rows) - len(ratios), "median": med,
              "q1": q1, "q3": q3, "min": min(ratios, default=None), "max": max(ratios, default=None)}
-    write_meta(f"c-battery{suffix(radius)}", family=family, seedset=SEEDSET, workers=workers,
+    write_meta(base, f"c-battery{suffix(radius)}", family=family, seedset=SEEDSET, workers=workers,
                      sensor_radius=c.SENSOR_RADIUS if radius is None else radius,
                      battery=f"B{UNLIMITED} x n_reachable", coverage_mark=COVERAGE_MARK, result=stats)
     return stats
@@ -128,13 +142,24 @@ def run_c_battery(family: str, workers: int, radius: int | None) -> dict:
 
 # --- 2-4c: battery levels x methods
 
-def batch(method: str, family: str, level: float, workers: int, radius: int | None) -> list[c.EpisodeRecord]:
+def batch(method: str, family: str, level: float, workers: int, radius: int | None, base: dict, *,
+          reuse: bool = False) -> list[c.EpisodeRecord]:
+    """Roll one (method, level) batch and save it. With `reuse`, an existing record of exactly this batch, measured
+    clean with the same C_BATTERY, is loaded instead of rolled again (stages share batches with levels)."""
     reps = RANDOM_REPS if method == "random" else 1
     spec = battery_spec(level)
+    name = c.record_name(method, None, family, SEEDSET, spec, sensor_radius=radius)
+    meta_path = c.eval_records_path(name).parent / "meta.json"
+    if reuse and meta_path.exists():
+        old = json.loads(meta_path.read_text())
+        if old.get("c_battery") == c.C_BATTERY and old.get("dirty") is False and old.get("reps") == reps:
+            print(f"reusing {name} (commit {old.get('commit', '?')[:7]})")
+            return ev.load_records(name)
     recs = ev.run_batch(method, family, SEEDSET, spec, reps=reps, sensor_radius=radius, workers=workers)
     if not all(r.success for r in recs):
         raise RuntimeError(f"{method} at {spec} failed to come back: the baseline is broken")
-    ev.save_batch(recs, method, family, SEEDSET, spec, reps=reps, sensor_radius=radius, workers=workers)
+    ev.save_batch(recs, method, family, SEEDSET, spec, reps=reps, sensor_radius=radius, meta_base=base,
+                  workers=workers, c_battery=c.C_BATTERY)
     return recs
 
 
@@ -163,10 +188,11 @@ def headroom_row(family: str, level: float, by_method: dict[str, list[c.EpisodeR
 
 
 def run_levels(family: str, workers: int, radius: int | None, levels, methods) -> list[dict]:
+    base = start_meta()
     out = c.exp_dir(EXP)
     level_rows, head_rows = [], []
     for level in levels:
-        by_method = {m: batch(m, family, level, workers, radius) for m in methods}
+        by_method = {m: batch(m, family, level, workers, radius, base) for m in methods}
         for m in methods:
             level_rows.append({"family": family, "level": level, "method": m, **ev.summarize(by_method[m])})
         if set(RULES) | {UPPER} <= set(methods):
@@ -177,7 +203,7 @@ def run_levels(family: str, workers: int, radius: int | None, levels, methods) -
     merge_csv(out / f"headroom{sfx}.csv",
               ("family", "level", "strongest_rule", "mean_diff", "ci_low", "ci_high", "n"), head_rows,
               ("family", "level"))
-    write_meta(f"levels_{family}{sfx}", family=family, seedset=SEEDSET, workers=workers, levels=list(levels),
+    write_meta(base, f"levels_{family}{sfx}", family=family, seedset=SEEDSET, workers=workers, levels=list(levels),
                      methods=list(methods), random_reps=RANDOM_REPS,
                      sensor_radius=c.SENSOR_RADIUS if radius is None else radius, c_battery=c.C_BATTERY)
     return head_rows
@@ -191,15 +217,16 @@ def stage_levels(k: int) -> tuple[float, ...]:
 
 
 def run_stages(workers: int, stages=(1, 2, 3)) -> list[dict]:
+    base = start_meta()
     rows = []
     for k in stages:
         for level in stage_levels(k):
-            recs = batch("nearest", f"stage{k}", level, workers, None)
+            recs = batch("nearest", f"stage{k}", level, workers, None, base, reuse=True)
             rows.append({"stage": k, "level": level, "eff_coverage_mean": ev.summarize(recs)["eff_coverage_mean"],
                          "n": len(recs)})
     out = c.exp_dir(EXP)
     write_csv(out / "stage_nearest.csv", ("stage", "level", "eff_coverage_mean", "n"), rows)
-    write_meta("stages", seedset=SEEDSET, workers=workers, stages=list(stages),
+    write_meta(base, "stages", seedset=SEEDSET, workers=workers, stages=list(stages),
                      c_battery=c.C_BATTERY)
     return rows
 
