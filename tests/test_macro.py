@@ -169,3 +169,44 @@ def test_train_hl_smoke(tmp_path, monkeypatch):
     meta = json.loads((c.train_log_path("hl_test_16").parent / "meta.json").read_text())
     assert meta["kind"] == "hl" and meta["settings"]["n_steps"] == 128
     assert list(csv.DictReader(open(c.train_log_path("hl_test_16"))))
+
+
+def test_macro_controller_12c_arguments():
+    mc = MacroController()
+    assert mc.n_cand == c.CAND_K and mc.redecide == "A"  # defaults: 12b
+    with pytest.raises(ValueError):
+        MacroController(redecide="C")
+    env = DroneExploreEnv()
+    env.reset(options={"building": FIX, "battery": 30})
+    cand = candidates(env.state(), k=c.SEL_K)
+    sel = MacroController(n_cand=c.SEL_K, redecide="A")
+    sel.start(c.SEL_K, cand)  # return number is n_cand
+    assert sel.mode == "return"
+    if len(cand.cells) > c.CAND_K:
+        sel.start(c.CAND_K, cand)  # with n_cand = SEL_K, CAND_K is an ordinary candidate
+        assert sel.mode == "cand"
+
+
+def test_redecide_b_on_reveal():
+    """Mid-macro, right after a move that revealed cells: A keeps going, B asks for a new decision."""
+    checked = 0
+    for battery in (20, 40):
+        env = DroneExploreEnv()
+        env.reset(options={"building": FIX, "battery": battery})
+        a_mc, b_mc = MacroController(redecide="A"), MacroController(redecide="B")
+        while True:
+            st = env.state()
+            if a_mc.needs_decision(st):
+                cand = candidates(st)
+                act = 0 if len(cand.cells) else c.A_RETURN
+                a_mc.start(act, cand)
+                b_mc.start(act, cand)
+            _, _, term, _, _ = env.step(a_mc.next_action(st))
+            if term:
+                break
+            st = env.state()
+            revealed = bool((st.reveal_step == st.steps).any())
+            if a_mc.mode == "cand" and not a_mc.needs_decision(st):
+                assert b_mc.needs_decision(st) == revealed
+                checked += revealed
+    assert checked > 0
