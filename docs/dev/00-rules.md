@@ -47,6 +47,7 @@
 - `develop` 병합은 조율 세션만 한다.
 - 조율 세션이 `develop`이 갱신됐다고 알리면 `git fetch origin develop && git merge --no-edit origin/develop`으로 받는다.
 - 커밋 메시지: 타입은 영어(`feat`, `fix`, `test`, `docs`, `refactor`, `chore`), 본문은 한국어. **Claude 관련 문구(`Co-Authored-By: Claude`, "Generated with Claude Code", 세션 링크)를 넣지 않는다.**
+- **커밋 작성자는 사용자 계정이다.** 세션을 시작하면 저장소에서 `git config user.name yunseob-dev`와 `git config user.email ysyoukk@gmail.com`을 먼저 실행한다. 작성자가 `Claude <noreply@anthropic.com>`인 커밋은 push하지 않는다.
 - 커밋은 작게, 자주 한다. 시험이 통과하는 상태로만 커밋한다.
 - PR은 열지 않는다. 병합 요청은 세션 메시지로 한다.
 
