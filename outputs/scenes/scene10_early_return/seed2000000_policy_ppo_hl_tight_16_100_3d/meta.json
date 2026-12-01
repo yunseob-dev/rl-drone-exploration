@@ -1,0 +1,48 @@
+{
+  "commit": "80326a8546ad0412ac85537426dbef0db961522e",
+  "branch": "feat/viz",
+  "dirty": false,
+  "command": "scripts/scene10_early_return.py",
+  "python": "3.12.3",
+  "versions": {
+    "numpy": "2.5.5",
+    "gymnasium": "1.4.0"
+  },
+  "machine": {
+    "platform": "Linux-6.18.44-fc-v1098-x86_64-with-glibc2.39",
+    "cpus": 4
+  },
+  "time_utc": "2026-12-01T22:49:38+00:00",
+  "scene_video": "seed2000000_policy_ppo_hl_tight_16_100_3d",
+  "fake": false,
+  "label": "policy ppo:hl_tight_16:100",
+  "method": "ppo",
+  "run": "hl_tight_16",
+  "pct": 100,
+  "building": "stage2:2000000",
+  "battery0": 37,
+  "steps": 26,
+  "coverage": 0.5284552845528455,
+  "success": true,
+  "width": 1280,
+  "height": 720,
+  "fps": 30,
+  "frames": 141,
+  "seconds": 4.7,
+  "frames_per_step": 3,
+  "hold": 2.0,
+  "camera": {
+    "azim": -130.0,
+    "deg_per_frame": 0.25,
+    "elev": 1.3,
+    "radius": 2.0
+  },
+  "gif_every": 6,
+  "gif_width": 480,
+  "outputs": [
+    "seed2000000_policy_ppo_hl_tight_16_100_3d.mp4",
+    "seed2000000_policy_ppo_hl_tight_16_100_3d_preview.gif",
+    "seed2000000_policy_ppo_hl_tight_16_100_3d.html",
+    "seed2000000_policy_ppo_hl_tight_16_100_3d_step026.png"
+  ]
+}
