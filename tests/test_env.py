@@ -295,3 +295,37 @@ def test_invariants_on_stage_buildings(k):
             if term:
                 break
         assert total == pytest.approx(c.R_REVEAL * (info["coverage"] if info["success"] else 0.0), abs=1e-9)
+
+
+def _roll_rewards(env, building, battery, seed):
+    obs, _ = env.reset(options={"building": building, "battery": battery})
+    pol = random_policy(seed)
+    out = []
+    while True:
+        obs, r, term, _, info = env.step(pol(obs, env.action_masks(), env.state()))
+        out.append(r)
+        if term:
+            return out, info
+
+
+def test_reward_variants_default_is_contract():
+    for seed in range(20):
+        a, ia = _roll_rewards(DroneExploreEnv(), FIX, 15, seed)
+        b, ib = _roll_rewards(DroneExploreEnv(landing_bonus=0.0, outage_keep=0.0), FIX, 15, seed)
+        assert a == b and ia == ib  # bit for bit
+
+
+def test_landing_bonus_and_outage_keep():
+    env = DroneExploreEnv(landing_bonus=2.5)
+    env.reset(options={"building": FIX, "battery": 10})
+    _, r, *_ = env.step(c.A_LAND)
+    assert r == pytest.approx(c.R_REVEAL * env.coverage0 + 2.5)
+    for keep in (0.25, 0.5):
+        env = DroneExploreEnv(outage_keep=keep)
+        env.reset(options={"building": FIX, "battery": 3})
+        total, acc = 0.0, 0.0
+        for a in (3, 3, 3):
+            _, r, term, _, info = env.step(a)
+            total += r
+        assert term and info["fail_reason"] == c.FAIL_BATTERY_OUT
+        assert total == pytest.approx(keep * env.acc, abs=1e-9) and env.acc > 0

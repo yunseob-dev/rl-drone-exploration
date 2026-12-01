@@ -50,9 +50,13 @@ def main():
     ap.add_argument("--git-push", action="store_true", help="commit and push every checkpoint")
     ap.add_argument("--resume", action="store_true", help="continue from the latest checkpoint of --run")
     ap.add_argument("--ent-coef", type=float, help="entropy bonus (default: ppo.ENT_COEF); recorded in meta.json")
+    ap.add_argument("--landing-bonus", type=float, default=0.0, help="training-only reward variant (decision 22)")
+    ap.add_argument("--outage-keep", type=float, default=0.0, help="training-only reward variant (decision 22)")
+    ap.add_argument("--init-from", help="<run>:<pct>: start from that checkpoint's model, stage and window")
     args = ap.parse_args()
     train(args.run, stages=tuple(args.stages), total_steps=args.total_steps, seed=args.seed, n_envs=args.n_envs,
           vec_env=args.vec_env, on_checkpoint=git_checkpoint if args.git_push else None, resume=args.resume,
+          landing_bonus=args.landing_bonus, outage_keep=args.outage_keep, init_from=args.init_from,
           **({} if args.ent_coef is None else {"ent_coef": args.ent_coef}))
 
 

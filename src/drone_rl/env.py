@@ -49,8 +49,13 @@ class DroneExploreEnv(gym.Env):
     metadata = {"render_modes": []}
 
     def __init__(self, sampler=None, *, shield: bool = False, sensor_radius: int | None = None,
-                 height_max: int | None = None):
+                 height_max: int | None = None, landing_bonus: float = 0.0, outage_keep: float = 0.0):
+        """landing_bonus and outage_keep are training-only reward variants (decision 22); the defaults are the
+        contract's reward exactly: landing pays R_REVEAL * coverage0 + landing_bonus, and a battery outage takes back
+        (1 - outage_keep) of the accumulated reward."""
         super().__init__()
+        self.landing_bonus = float(landing_bonus)
+        self.outage_keep = float(outage_keep)
         self.sampler = sampler if sampler is not None else StageSampler(2)
         self.shield = bool(shield)
         self.sensor_radius = c.SENSOR_RADIUS if sensor_radius is None else int(sensor_radius)
@@ -110,7 +115,8 @@ class DroneExploreEnv(gym.Env):
             raise ValueError(f"action {action} is masked")
         if action == c.A_LAND:
             self._done = True
-            return self._obs(), c.R_REVEAL * self.coverage0, True, False, self._info(True, None, 0)
+            return (self._obs(), c.R_REVEAL * self.coverage0 + self.landing_bonus, True, False,
+                    self._info(True, None, 0))
         self.pos = c.neighbor(self.pos, action)
         self.battery -= 1
         self.steps += 1
@@ -123,7 +129,8 @@ class DroneExploreEnv(gym.Env):
         self.acc += reward
         if self.battery == 0 and self.pos != self.start:
             self._done = True
-            return self._obs(), reward - self.acc, True, False, self._info(False, c.FAIL_BATTERY_OUT, n)
+            take_back = self.acc if self.outage_keep == 0.0 else (1.0 - self.outage_keep) * self.acc
+            return self._obs(), reward - take_back, True, False, self._info(False, c.FAIL_BATTERY_OUT, n)
         return self._obs(), reward, False, False, self._info(False, None, n)
 
     def action_masks(self) -> np.ndarray:

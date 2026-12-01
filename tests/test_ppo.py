@@ -133,3 +133,32 @@ def test_resume_without_checkpoint(tmp_path, monkeypatch):
     monkeypatch.setattr(c, "OUTPUT_ROOT", tmp_path)
     with pytest.raises(FileNotFoundError):
         ppo.train("ppo_none_16", total_steps=100, resume=True)
+
+
+def test_load_policy_single_thread(tmp_path):
+    env = DroneExploreEnv(_FixSampler())
+    ppo.make_model(env, seed=0, n_steps=64, batch_size=32).save(tmp_path / "m.zip")
+    ppo.load_policy(tmp_path / "m.zip")
+    assert torch.get_num_threads() == 1
+
+
+@pytest.mark.slow
+def test_train_init_from(tmp_path, monkeypatch):
+    import json
+
+    monkeypatch.setattr(c, "OUTPUT_ROOT", tmp_path)
+    kw = dict(seed=0, n_envs=2, n_steps=128, batch_size=64)
+    ppo.train("ppo_src_16", stages=(1, 2), total_steps=512, **kw)
+    st = json.loads(c.checkpoint_path("ppo_src_16", 100).with_suffix(".json").read_text())
+    # pretend the source had been promoted, to check that the stage and window carry over
+    st.update(stage_idx=1, window=[[True, 0.5, 0.5, 10, 5.0]] * 7)
+    c.checkpoint_path("ppo_src_16", 100).with_suffix(".json").write_text(json.dumps(st))
+    ppo.train("ppo_dst_16", stages=(1, 2), total_steps=512, init_from="ppo_src_16:100", landing_bonus=1.0,
+              outage_keep=0.5, ent_coef=0.05, **kw)
+    s0 = json.loads(c.checkpoint_path("ppo_dst_16", 0).with_suffix(".json").read_text())
+    assert s0["stage_idx"] == 1 and len(s0["window"]) == 7 and s0["num_timesteps"] == 0
+    rows = list(csv.DictReader(open(c.train_log_path("ppo_dst_16"))))
+    assert rows and all(r["curriculum_stage"] == "2" for r in rows)
+    meta = json.loads((c.train_log_path("ppo_dst_16").parent / "meta.json").read_text())
+    assert meta["init_from"] == "ppo_src_16:100" and meta["landing_bonus"] == 1.0 and meta["outage_keep"] == 0.5
+    assert c.checkpoint_path("ppo_dst_16", 100).exists()
