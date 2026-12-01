@@ -4,7 +4,10 @@ Design: docs/research/03.Experiments/EXP-03_rl-vs-frontier/00_실험_설계.md (
 Results: contract.exp_dir("exp03_rl-vs-frontier") / verdict.json and diffs_<level>_<seedset>.csv; per-episode records
 in eval_records_path(record_name(...)).
 
-    uv run python scripts/verdict.py --run ppo_curr_32 --pct 100 --levels L0.25 --workers 4
+    uv run python scripts/verdict.py --run ppo_curr_32 --pct 100 --workers 4
+
+Default levels (design section 5, decision 18): the verdict at the tight levels L0.125, L0.25, L0.375 (one verdict
+per level), and the same set of methods at L0.5, L0.75, L1.0 for the battery curve only (no verdict).
 
 Rules this script enforces:
 - It refuses to run unless the design document's "고정 상태" line carries a fixing date and commit.
@@ -33,6 +36,8 @@ FAMILY = "stage4"
 HEADROOM_MIN = 0.05  # design 10.2 row 1: some EXP-02 level with headroom >= 5%p
 POLICY_RETURN_MIN = 0.8  # design 10.2 row 2: validation return rate of the chosen checkpoint at stage 4
 ROUND_SEEDSETS = ("hyp", "hypx")  # design 10.1: round 1, and round 2 only after "deferred"
+VERDICT_LEVELS = ("L0.125", "L0.25", "L0.375")  # design section 5: "빠듯한 조건", judged one by one
+CURVE_LEVELS = ("L0.5", "L0.75", "L1.0")  # design section 5: the rest of the curve, measured but never judged
 NOT_CONFIRMED = "not_confirmed"  # round 2 deferred as well: "차이를 확인하지 못했다"
 
 
@@ -137,8 +142,14 @@ def decide_level(fetch, rule: str, policy_spec: str, conditions_fn, *, min_diff:
     return {"rule": rule, "rounds": rounds, "final": NOT_CONFIRMED, "diffs": diffs}
 
 
-def run_verdict(run: str, pct: int, levels: list[str], *, workers: int = 4, rules: dict | None = None,
-                min_diff: float = 0.03, alpha: float = 0.05, design: Path | None = None) -> dict:
+def section4_specs(policy_spec: str, shield_spec: str, rule: str) -> list[str]:
+    """Design section 4: policy, strongest rule, nearest (dropped when it is the rule), random, oracle, shield."""
+    return list(dict.fromkeys([policy_spec, rule, "nearest", "random", "oracle", shield_spec]))
+
+
+def run_verdict(run: str, pct: int, levels=VERDICT_LEVELS, *, curve_levels=CURVE_LEVELS, workers: int = 4,
+                rules: dict | None = None, min_diff: float = 0.03, alpha: float = 0.05,
+                design: Path | None = None) -> dict:
     fixed, line = fixed_state(design or design_path())
     if not fixed:
         raise RuntimeError(f"EXP-03 criteria are not fixed yet (design doc line: {line!r}); nothing is measured")
@@ -167,18 +178,28 @@ def run_verdict(run: str, pct: int, levels: list[str], *, workers: int = 4, rule
         level = float(battery[1:])
         rule = (rules or {}).get(battery) or strongest_rule(level)
         # design section 4: the whole set on hyp (only the policy and the rule are needed for the verdict)
-        for spec in dict.fromkeys([policy_spec, rule, "nearest", "random", "oracle", shield_spec]):
+        for spec in section4_specs(policy_spec, shield_spec, rule):
             fetch(spec, "hyp", battery)
         res = decide_level(lambda spec, ss: fetch(spec, ss, battery), rule, policy_spec, conditions,
                            min_diff=min_diff, alpha=alpha)
         tag = level_tag(battery)
         all_diffs[tag] = res.pop("diffs")
         out["levels"][tag] = res
+    curve = {}
+    for battery in curve_levels:  # the battery curve: measured on hyp, never judged
+        rule = (rules or {}).get(battery) or strongest_rule(float(battery[1:]))
+        names = []
+        for spec in section4_specs(policy_spec, shield_spec, rule):
+            fetch(spec, "hyp", battery)
+            method, run_, pct_ = ev.parse_policy_spec(spec)
+            names.append(c.record_name(method, run_, FAMILY, "hyp", battery, pct=pct_))
+        curve[level_tag(battery)] = names
+    out["curve"] = curve
     rule_ok, rule_src = rule_return_condition(rule_records)
     out["conditions"] = {"headroom_ok": headroom_ok, "policy_return_ok": policy_ok, "rule_return_ok": rule_ok,
                          "sources": {"headroom_ok": headroom_src, "policy_return_ok": policy_src,
                                      "rule_return_ok": rule_src}}
-    out = {k: out[k] for k in ("commit", "conditions", "levels", "criteria")}  # design 9.7 order first
+    out = {k: out[k] for k in ("commit", "conditions", "levels", "criteria", "curve")}  # design 9.7 order first
     d = c.exp_dir(EXP)
     d.mkdir(parents=True, exist_ok=True)
     for tag, by_set in all_diffs.items():
@@ -188,7 +209,8 @@ def run_verdict(run: str, pct: int, levels: list[str], *, workers: int = 4, rule
                 w.writerow(("seed", "diff"))
                 w.writerows(diffs)
     (d / "verdict.json").write_text(json.dumps(out, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    (d / "meta.json").write_text(json.dumps({**base, "run": run, "pct": pct, "levels": levels, "workers": workers,
+    (d / "meta.json").write_text(json.dumps({**base, "run": run, "pct": pct, "levels": list(levels),
+                                             "curve_levels": list(curve_levels), "workers": workers,
                                              "min_diff": min_diff, "alpha": alpha}, ensure_ascii=False, indent=2,
                                             default=str) + "\n", encoding="utf-8")
     return out
@@ -198,7 +220,10 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--run", required=True, help="training run of the chosen checkpoint")
     ap.add_argument("--pct", type=int, required=True, help="checkpoint percent chosen on val (design section 5)")
-    ap.add_argument("--levels", nargs="+", required=True, help="the tight battery level(s), e.g. L0.25")
+    ap.add_argument("--levels", nargs="+", default=list(VERDICT_LEVELS),
+                    help="tight battery levels, one verdict each (default: design section 5)")
+    ap.add_argument("--curve-levels", nargs="*", default=list(CURVE_LEVELS),
+                    help="levels measured for the battery curve only, never judged (default: design section 5)")
     ap.add_argument("--rule", nargs="*", default=[], metavar="LEVEL=METHOD",
                     help="override the comparison rule per level (default: EXP-02 strongest_rule)")
     ap.add_argument("--min-diff", type=float, default=0.03, help="design 10.1 (use the fixed value)")
@@ -207,8 +232,8 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     rules = dict(r.split("=", 1) for r in args.rule)
     try:
-        out = run_verdict(args.run, args.pct, args.levels, workers=args.workers, rules=rules,
-                          min_diff=args.min_diff, alpha=args.alpha)
+        out = run_verdict(args.run, args.pct, args.levels, curve_levels=args.curve_levels, workers=args.workers,
+                          rules=rules, min_diff=args.min_diff, alpha=args.alpha)
     except RuntimeError as e:
         print(f"verdict.py: {e}", file=sys.stderr)
         return 2
