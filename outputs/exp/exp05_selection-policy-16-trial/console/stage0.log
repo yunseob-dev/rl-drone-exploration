@@ -1,0 +1,13 @@
+hl_first_a stage4 L0.125: eff 0.3220 return 1.000 decisions 32.2 | vs gainlos -0.0088 [-0.0143, -0.0033] W/L/T 45/80/75
+hl_first_a stage4 L0.25: eff 0.6311 return 1.000 decisions 62.9 | vs gainlos -0.0029 [-0.0119, +0.0062] W/L/T 91/92/17
+hl_first_a stage4 L0.375: eff 0.8698 return 1.000 decisions 92.6 | vs gainlos -0.0052 [-0.0125, +0.0022] W/L/T 100/92/8
+hl_first_a stage2 L0.125: eff 0.4387 return 1.000 decisions 6.5 | vs gainlos +0.0001 [-0.0045, +0.0047] W/L/T 26/20/154
+hl_first_a stage2 L0.25: eff 0.7415 return 1.000 decisions 13.3 | vs gainlos -0.0043 [-0.0130, +0.0044] W/L/T 41/52/107
+hl_first_a stage2 L0.375: eff 0.9048 return 1.000 decisions 21.0 | vs gainlos +0.0034 [-0.0021, +0.0089] W/L/T 59/57/84
+hl_first_b stage4 L0.125: eff 0.3316 return 1.000 decisions 55.4 | vs gainlos +0.0008 [+0.0000, +0.0016] W/L/T 6/6/188
+hl_first_b stage4 L0.25: eff 0.6379 return 1.000 decisions 116.0 | vs gainlos +0.0040 [+0.0012, +0.0068] W/L/T 30/13/157
+hl_first_b stage4 L0.375: eff 0.8755 return 1.000 decisions 175.2 | vs gainlos +0.0006 [-0.0021, +0.0032] W/L/T 29/37/134
+hl_first_b stage2 L0.125: eff 0.4386 return 1.000 decisions 11.1 | vs gainlos +0.0001 [-0.0001, +0.0002] W/L/T 2/2/196
+hl_first_b stage2 L0.25: eff 0.7468 return 1.000 decisions 25.0 | vs gainlos +0.0009 [-0.0009, +0.0028] W/L/T 4/5/191
+hl_first_b stage2 L0.375: eff 0.9030 return 1.000 decisions 39.7 | vs gainlos +0.0016 [+0.0001, +0.0030] W/L/T 12/3/185
+choice: rule B (stage4 three-level mean A 0.6076, B 0.6150, B - A +0.0074)
