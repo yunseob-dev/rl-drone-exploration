@@ -582,7 +582,7 @@ cand_patches(state, cand) -> np.ndarray      # (SEL_K, HEIGHT_MAX, 13, 13) uint8
 class PatchPredictor(nn.Module):             # EXP-06 patch와 같은 구조. forward(feats21, patch_onehot) -> 예측 이득
 load_predictor(path) -> PatchPredictor       # eval 모드, 가중치 고정
 predict_gain(model, cand, state, vec) -> np.ndarray   # (n,) 예측 이득, 후보 n개
-train_predictor(data, *, seed) -> PatchPredictor      # EXP-06의 학습 방법 그대로
+train_predictor(data, *, seed, val_seed) -> PatchPredictor  # EXP-06의 학습 방법 그대로. val_seed는 건물 80/20 나눔의 seed (EXP-06은 자료 seed 6)
 collect_data(*, data_seed, episodes, ...) -> data     # EXP-06의 collect 그대로 (hl_first_b, 학습 seed 건물)
 
 # mapsel.py (dev1)

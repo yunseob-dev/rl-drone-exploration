@@ -31,8 +31,11 @@ from measure_ceiling import paired
 
 from drone_rl import contract as c
 from drone_rl import evaluate as ev
-from drone_rl.frontier import HLFirst, OracleCandPolicy, candidates, sel_features
+from drone_rl.frontier import HLFirst, candidates
 from drone_rl.rollout import run_episode
+
+# The patch, the patch predictor and the data collection live in drone_rl.gainpred (02-contracts 12d); importing it
+# imports torch, so it is imported inside the functions that need it.
 
 EXP = "exp06_map-patch-gain-prediction"
 DATA = c.exp_dir(EXP) / "data.npz"  # tracked in git (13 MB compressed, decision 16)
@@ -50,75 +53,41 @@ TRAIN = {"feat": {"epochs": 30, "hidden": 128}, "patch": {"epochs": 15, "hidden"
 
 
 def patch_at(known: np.ndarray, cell) -> np.ndarray:
-    pk = np.pad(known, ((0, 0), (R, R), (R, R)), constant_values=c.K_BLOCKED)
-    _, y, x = (int(v) for v in cell)
-    return pk[:, y:y + 2 * R + 1, x:x + 2 * R + 1]
+    from drone_rl.gainpred import patch_at as _patch_at
+
+    return _patch_at(known, cell)
 
 
 def cand_inputs(state, obs, cand):
+    from drone_rl.gainpred import cand_feats, cand_patches
+
     n = len(cand.cells)
-    feats = sel_features(cand, state).reshape(c.SEL_K, c.SEL_FEATS)[:n]
-    vec = np.repeat(np.asarray(obs["vec"], dtype=np.float32)[None], n, axis=0)
-    patches = np.stack([patch_at(state.known, cell) for cell in cand.cells]).astype(np.uint8)
-    return np.concatenate([feats, vec], axis=1).astype(np.float32), patches
+    return cand_feats(cand, state, obs["vec"]), cand_patches(state, cand)[:n]
 
 
 # --- 1. collect
 
-class Collector(HLFirst):
-    def __init__(self, oracle: OracleCandPolicy, rng):
-        super().__init__("B")
-        self.oracle, self.rng, self.rows = oracle, rng, []
-
-    def __call__(self, obs, mask, state):
-        deciding = state.steps == 0 or self.needs_decision(state)
-        if deciding and self.rng.random() < SAMPLE_P:
-            cand = candidates(state, k=c.SEL_K, table=self.table, shield=True)
-            if len(cand.cells):
-                x, patches = cand_inputs(state, obs, cand)
-                gain = self.oracle.gains(state.known, cand.cells)
-                self.rows.append((x, patches, gain, cand.p.copy(), cand.los_gain.copy()))
-        return super().__call__(obs, mask, state)
-
-
 def collect_one(job):
-    idx, seed, level = job
-    from drone_rl.building import stage_building
-    from drone_rl.env import DroneExploreEnv
+    """One building of the collection (kept for tests): drone_rl.gainpred's worker with this script's settings."""
+    from drone_rl.gainpred import _collect_one
 
-    b = stage_building(STAGE, seed)
-    oracle = OracleCandPolicy(c.SEL_K)
-    oracle.begin(b)
-    pol = Collector(oracle, np.random.default_rng([DATA_SEED, seed]))
-    run_episode(DroneExploreEnv(), pol, b, c.battery_for(b, level))
-    return idx, pol.rows
+    idx, seed, level = job
+    return _collect_one((idx, seed, level, DATA_SEED, STAGE, SAMPLE_P))
 
 
 def run_collect(workers: int) -> dict:
-    rng = np.random.default_rng(DATA_SEED)
-    seeds = rng.integers(*c.TRAIN_SEED_RANGE, size=N_EPISODES)
-    levels = rng.uniform(*LEVEL_RANGE, size=N_EPISODES)
-    jobs = [(i, int(s), float(lv)) for i, (s, lv) in enumerate(zip(seeds, levels))]
-    t0 = time.perf_counter()
-    with mp.get_context("fork").Pool(workers) as pool:
-        out = pool.map(collect_one, jobs, chunksize=4)
-    X, P, G, PP, LG, B, D = [], [], [], [], [], [], []
-    dec = 0
-    for idx, rows in sorted(out):
-        for x, patches, gain, p, lg in rows:
-            X.append(x), P.append(patches), G.append(gain), PP.append(p), LG.append(lg)
-            B.append(np.full(len(gain), idx)), D.append(np.full(len(gain), dec))
-            dec += 1
-    data = {"x": np.concatenate(X), "patch": np.concatenate(P), "gain": np.concatenate(G).astype(np.int32),
-            "p": np.concatenate(PP).astype(np.int32), "los_gain": np.concatenate(LG).astype(np.int32),
-            "building": np.concatenate(B).astype(np.int32), "decision": np.concatenate(D).astype(np.int32),
-            "seed": seeds.astype(np.int64), "level": levels}
+    from drone_rl.gainpred import collect_data
+
+    data = collect_data(data_seed=DATA_SEED, episodes=N_EPISODES, workers=workers, stage=STAGE,
+                        level_range=LEVEL_RANGE, sample_p=SAMPLE_P)
+    seconds = float(data.pop("seconds"))
     DATA.parent.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(DATA, **data)
-    summary = {"episodes": N_EPISODES, "decisions": dec, "rows": int(len(data["gain"])),
-               "patch_shape": list(data["patch"].shape[1:]), "bytes_uncompressed": int(sum(a.nbytes for a in data.values())),
-               "file_bytes": DATA.stat().st_size, "seconds": round(time.perf_counter() - t0, 1),
-               "gain_mean": float(data["gain"].mean()), "gain_zero_share": float((data["gain"] == 0).mean())}
+    summary = {"episodes": N_EPISODES, "decisions": int(data["decision"].max()) + 1, "rows": int(len(data["gain"])),
+               "patch_shape": list(data["patch"].shape[1:]),
+               "bytes_uncompressed": int(sum(a.nbytes for a in data.values())), "file_bytes": DATA.stat().st_size,
+               "seconds": round(seconds, 1), "gain_mean": float(data["gain"].mean()),
+               "gain_zero_share": float((data["gain"] == 0).mean())}
     print(json.dumps(summary, indent=2))
     return summary
 
@@ -138,42 +107,25 @@ def build_models(torch, in_feats: int, levels: int):
         def forward(self, x, patch=None):
             return self.net(x).squeeze(-1)
 
-    ch, hp = TRAIN["patch"]["channels"], TRAIN["patch"]["hidden"]
+    from drone_rl.gainpred import PatchPredictor
 
-    class Patch(nn.Module):
-        def __init__(self):
-            super().__init__()
-            self.conv = nn.Sequential(nn.Conv2d(3 * levels, ch, 3, padding=1), nn.ReLU(),
-                                      nn.Conv2d(ch, ch, 3, stride=2, padding=1), nn.ReLU(),
-                                      nn.Conv2d(ch, ch, 3, stride=2, padding=1), nn.ReLU(), nn.Flatten())
-            self.head = nn.Sequential(nn.Linear(ch * 16 + in_feats, hp), nn.ReLU(), nn.Linear(hp, hp), nn.ReLU(),
-                                      nn.Linear(hp, 1))
-
-        def forward(self, x, patch):
-            return self.head(torch.cat([self.conv(patch), x], dim=1)).squeeze(-1)
+    def Patch():
+        return PatchPredictor(in_feats, levels, TRAIN["patch"]["channels"], TRAIN["patch"]["hidden"])
 
     return Feat, Patch
 
 
 def one_hot(torch, patch_u8):
-    """(N, D, 13, 13) codes -> (N, 3 * D, 13, 13) float: channel 3 * z + code (0 unknown, 1 free, 2 blocked)."""
-    t = torch.as_tensor(patch_u8, dtype=torch.long)
-    oh = torch.nn.functional.one_hot(t, 3).permute(0, 1, 4, 2, 3)  # N, D, 3, H, W
-    return oh.reshape(t.shape[0], -1, t.shape[2], t.shape[3]).float()
+    from drone_rl.gainpred import one_hot as _one_hot
+
+    return _one_hot(patch_u8)
 
 
 def metrics(pred, gain, p, decision) -> dict:
-    err = pred - gain
-    ss = ((gain - gain.mean()) ** 2).sum()
-    hits = tot = 0
-    for d in np.unique(decision):
-        m = decision == d
-        true_ratio, pred_ratio = gain[m] / p[m], pred[m] / p[m]
-        pick = int(np.argmax(pred_ratio))
-        hits += bool(true_ratio[pick] >= true_ratio.max() - 1e-12)
-        tot += 1
-    return {"mae": float(np.abs(err).mean()), "r2": float(1 - (err ** 2).sum() / ss), "hit_rate": hits / tot,
-            "decisions": tot, "rows": int(len(gain))}
+    from drone_rl.gainpred import evaluate_predictor
+
+    data = {"gain": gain, "p": p, "decision": decision}
+    return evaluate_predictor(np.asarray(pred, dtype=np.float32), data, np.ones(len(gain), dtype=bool))
 
 
 def run_train() -> list[dict]:
