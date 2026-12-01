@@ -44,7 +44,9 @@ def vd(monkeypatch, tmp_path):
     exp02.mkdir(parents=True)
     (exp02 / "headroom.csv").write_text(
         "family,level,strongest_rule,mean_diff,ci_low,ci_high,n\n"
-        "stage4,0.25,gainlos,0.22,0.20,0.24,200\nstage4,0.5,gainlos,0.03,0.02,0.04,200\n"
+        "stage4,0.125,gainlos,0.09,0.08,0.10,200\nstage4,0.25,gainlos,0.22,0.20,0.24,200\n"
+        "stage4,0.375,gainlos,0.09,0.08,0.10,200\nstage4,0.5,gainlos,0.03,0.02,0.04,200\n"
+        "stage4,0.75,gainlos,0.004,0.003,0.005,200\nstage4,1.0,gainlos,0.0006,0.0005,0.0007,200\n"
         "stage2,0.25,gainlos,0.09,0.08,0.11,200\n")
     design = tmp_path / "design.md"
     design.write_text("# EXP-03\n\n" + FIXED)
@@ -84,27 +86,27 @@ def test_refuses_to_measure_before_the_criteria_are_fixed(vd, tmp_path):
     vd.design_path().write_text(DRAFT)
     gate4(vd)
     with pytest.raises(RuntimeError, match="not fixed"):
-        vd.run_verdict("ppo_t_32", 100, ["L0.25"], workers=1)
+        vd.run_verdict("ppo_t_32", 100, ["L0.25"], curve_levels=(), workers=1)
     assert not any(p.name.startswith(("ppo_t_32_p100_stage4_hyp", "gainlos_stage4_hyp"))
                    for p in (c.OUTPUT_ROOT / "eval").iterdir())
-    assert vd.main(["--run", "ppo_t_32", "--pct", "100", "--levels", "L0.25", "--workers", "1"]) == 2
+    assert vd.main(["--run", "ppo_t_32", "--pct", "100", "--workers", "1"]) == 2
 
 
 def test_refuses_dirty_code(vd, monkeypatch):
     gate4(vd)
     monkeypatch.setattr(c, "run_meta", lambda **extra: {"commit": "abc1234", "dirty": True, **extra})
     with pytest.raises(RuntimeError, match="dirty"):
-        vd.run_verdict("ppo_t_32", 100, ["L0.25"], workers=1)
+        vd.run_verdict("ppo_t_32", 100, ["L0.25"], curve_levels=(), workers=1)
 
 
 def test_missing_gate4_records_stop_the_verdict(vd):
     with pytest.raises(RuntimeError, match="gate-4"):
-        vd.run_verdict("ppo_t_32", 100, ["L0.25"], workers=1)
+        vd.run_verdict("ppo_t_32", 100, ["L0.25"], curve_levels=(), workers=1)
 
 
 def test_full_run_writes_verdict_and_diffs_and_measures_once(vd, capsys):
     gate4(vd)
-    out = vd.run_verdict("ppo_t_32", 100, ["L0.25"], workers=2)
+    out = vd.run_verdict("ppo_t_32", 100, ["L0.25"], curve_levels=(), workers=2)
     assert list(out)[:3] == ["commit", "conditions", "levels"]
     cond = out["conditions"]
     assert (cond["headroom_ok"], cond["policy_return_ok"], cond["rule_return_ok"]) == (True, True, True)
@@ -131,7 +133,7 @@ def test_full_run_writes_verdict_and_diffs_and_measures_once(vd, capsys):
     path = c.eval_records_path("gainlos_stage4_hyp_L0250")
     before = path.read_text()
     capsys.readouterr()
-    vd.run_verdict("ppo_t_32", 100, ["L0.25"], workers=1)
+    vd.run_verdict("ppo_t_32", 100, ["L0.25"], curve_levels=(), workers=1)
     log = capsys.readouterr().out
     assert "rolling" not in log and "reading gainlos_stage4_hyp_L0250" in log
     assert path.read_text() == before
@@ -141,7 +143,7 @@ def test_low_policy_return_on_val_is_undecidable(vd):
     for level in vd.stage4_levels():
         recs = [rec(s, 0.5, success=(s != 120), method="ppo", run="ppo_t_32", pct=100, level=level) for s in VAL]
         ev.save_records(recs, c.record_name("ppo", "ppo_t_32", "stage4", "val", f"L{level:g}", pct=100))
-    out = vd.run_verdict("ppo_t_32", 100, ["L0.25"], workers=1)
+    out = vd.run_verdict("ppo_t_32", 100, ["L0.25"], curve_levels=(), workers=1)
     assert out["conditions"]["policy_return_ok"] is False
     assert out["conditions"]["sources"]["policy_return_ok"]["mean"] == pytest.approx(2 / 3)
     assert out["levels"]["L0250"]["final"] == "undecidable"
@@ -193,3 +195,28 @@ def test_rule_return_condition_and_level_tag(vd):
     assert ok is False and src["return_rates"] == {"a": 1.0, "b": 0.5}
     assert vd.level_tag("L0.25") == "L0250" and vd.level_tag("L0.375") == "L0375"
     assert vd.stage4_levels() == (0.25, 0.625, 1.0)
+
+
+def test_defaults_judge_the_three_tight_levels_and_measure_the_curve(vd):
+    assert vd.VERDICT_LEVELS == ("L0.125", "L0.25", "L0.375")  # decision 18
+    assert vd.CURVE_LEVELS == ("L0.5", "L0.75", "L1.0")
+    import inspect
+    sig = inspect.signature(ev.paired_verdict).parameters
+    assert (sig["min_diff"].default, sig["alpha"].default) == (0.03, 0.05)  # EXP-03 10.1, fixed at e3fcc62
+    gate4(vd)
+    out = vd.run_verdict("ppo_t_32", 100, workers=2)
+    assert list(out["levels"]) == ["L0125", "L0250", "L0375"]
+    assert all(lv["rule"] == "gainlos" for lv in out["levels"].values())
+    assert list(out["curve"]) == ["L0500", "L0750", "L1000"]
+    assert out["curve"]["L1000"] == ["ppo_t_32_p100_stage4_hyp_L1000", "gainlos_stage4_hyp_L1000",
+                                     "nearest_stage4_hyp_L1000", "random_stage4_hyp_L1000", "oracle_stage4_hyp_L1000",
+                                     "ppo_t_32_shield_p100_stage4_hyp_L1000"]
+    assert all(c.eval_records_path(n).exists() for names in out["curve"].values() for n in names)
+    d = c.exp_dir(vd.EXP)
+    assert not (d / "diffs_L1000_hyp.csv").exists() and (d / "diffs_L0125_hyp.csv").exists()
+
+
+def test_the_real_design_document_is_fixed(vd):
+    real = repo_root() / "docs/research/03.Experiments/EXP-03_rl-vs-frontier/00_실험_설계.md"
+    fixed, line = vd.fixed_state(real)
+    assert fixed, line
