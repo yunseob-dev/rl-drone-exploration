@@ -64,6 +64,8 @@ def main():
     ap.add_argument("--kind", choices=("cnn", "hl", "sel"), default="cnn",
                     help="primitive CNN, high-level policy (12b) or selection-only policy (12c)")
     ap.add_argument("--redecide", choices=("A", "B"), default="A", help="kind sel only: re-decision rule (12c)")
+    ap.add_argument("--imitation-workers", type=int, default=1,
+                    help="kind sel only: processes collecting the imitation episodes (1 = one process)")
     ap.add_argument("--stage-levels", nargs="+", default=[], metavar="K:LO:HI",
                     help="override stage K's battery interval for this run only (EXP-04), e.g. 2:0.125:0.75")
     args = ap.parse_args()
@@ -71,6 +73,7 @@ def main():
           vec_env=args.vec_env, on_checkpoint=git_checkpoint if args.git_push else None, resume=args.resume,
           landing_bonus=args.landing_bonus, outage_keep=args.outage_keep, init_from=args.init_from, kind=args.kind,
           stage_levels=_parse_levels(args.stage_levels), redecide=args.redecide,
+          imitation={"workers": args.imitation_workers},
           **({} if args.ent_coef is None else {"ent_coef": args.ent_coef}))
 
 

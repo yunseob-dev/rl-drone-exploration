@@ -41,7 +41,8 @@ HL_NET_ARCH = [128, 128]
 # Selection-only (decision 25, 2.4) settings, DRAFT. IMITATION: the imitation stage (dev1's details, see imitate).
 SEL_SETTINGS = dict(gamma=1.0, n_steps=256, batch_size=256, n_epochs=5, ent_coef=0.003, learning_rate=1e-4,
                     target_kl=0.02)
-IMITATION = dict(episodes=2000, epochs=30, batch_size=256, learning_rate=1e-3, smoothing=0.1, value_coef=0.5)
+IMITATION = dict(episodes=2000, epochs=30, batch_size=256, learning_rate=1e-3, smoothing=0.1, value_coef=0.5,
+                 workers=1)  # workers > 1: episodes collected in that many processes (collect_first_parallel)
 
 
 class SmallCNN(BaseFeaturesExtractor):
@@ -246,6 +247,29 @@ def collect_first(n_episodes: int, stage_k: int, *, stage_levels=None, redecide:
             np.array(rtg_l, dtype=np.float32), ep_ret)
 
 
+def _collect_chunk(args):
+    n, stage_k, stage_levels, redecide, seed = args
+    return collect_first(n, stage_k, stage_levels=stage_levels, redecide=redecide, seed=seed)
+
+
+def collect_first_parallel(n_episodes: int, stage_k: int, *, stage_levels=None, redecide: str = "A", seed: int = 0,
+                           workers: int = 1):
+    """collect_first split over `workers` processes. Worker i rolls its share of the episodes with seed
+    seed * 100 + i; the chunks are concatenated in worker order, so the data depends only on (seed, workers).
+    workers == 1 is exactly collect_first(..., seed=seed)."""
+    if workers <= 1:
+        return collect_first(n_episodes, stage_k, stage_levels=stage_levels, redecide=redecide, seed=seed)
+    from concurrent.futures import ProcessPoolExecutor
+
+    shares = [n_episodes // workers + (1 if i < n_episodes % workers else 0) for i in range(workers)]
+    jobs = [(n, stage_k, stage_levels, redecide, seed * 100 + i) for i, n in enumerate(shares) if n > 0]
+    with ProcessPoolExecutor(len(jobs)) as ex:
+        parts = list(ex.map(_collect_chunk, jobs))
+    return (np.concatenate([p[0] for p in parts]), np.concatenate([p[1] for p in parts]),
+            np.concatenate([p[2] for p in parts]), np.concatenate([p[3] for p in parts]),
+            [x for p in parts for x in p[4]])
+
+
 def imitate(model, data, *, epochs: int, batch_size: int, learning_rate: float, smoothing: float,
             value_coef: float, seed: int = 0) -> dict:
     """Supervised start (decision 25, 2.4.1): the policy learns the labels with label smoothing over the legal
@@ -373,9 +397,14 @@ def train(run: str, *, stages=(1, 2, 3, 4), total_steps: int, seed: int = 0, n_e
             model = make_sel_model(venv, seed=seed, **model_overrides)
             imit = {**IMITATION, **(imitation or {})}
             n_ep = int(imit.pop("episodes"))
+            n_workers = int(imit.pop("workers"))
             t0 = time.perf_counter()
-            data = collect_first(n_ep, cur.stage, stage_levels=stage_levels, redecide=redecide, seed=seed)
+            data = collect_first_parallel(n_ep, cur.stage, stage_levels=stage_levels, redecide=redecide, seed=seed,
+                                          workers=n_workers)
+            t_collect = time.perf_counter() - t0
             stats = imitate(model, data, seed=seed, **imit)
+            stats["collect_workers"] = n_workers
+            stats["collect_seconds"] = t_collect
             stats["seconds"] = time.perf_counter() - t0
             meta_path = log.parent / "meta.json"
             meta = json.loads(meta_path.read_text())

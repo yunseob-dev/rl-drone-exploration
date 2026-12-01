@@ -151,3 +151,13 @@ def test_train_sel_smoke(tmp_path, monkeypatch):
         assert st["redecide"] == "B"
         pol = ppo.load_policy(c.checkpoint_path("sel_test_16", pct))
         assert isinstance(pol, SelectPolicy) and pol.redecide == "B"
+
+
+def test_collect_first_parallel():
+    one = ppo.collect_first_parallel(6, 2, seed=4, workers=1)
+    ref = ppo.collect_first(6, 2, seed=4)
+    assert all(np.array_equal(a, b) for a, b in zip(one[:4], ref[:4]))  # workers=1 is collect_first
+    par = ppo.collect_first_parallel(6, 2, seed=4, workers=3)
+    again = ppo.collect_first_parallel(6, 2, seed=4, workers=3)
+    assert len(par[4]) == 6 and all(np.array_equal(a, b) for a, b in zip(par[:4], again[:4]))  # deterministic
+    assert ((par[2] == 0) == par[1][:, 0]).all()
