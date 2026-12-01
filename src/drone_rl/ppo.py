@@ -169,9 +169,9 @@ def _save(model, run: str, pct: int, on_checkpoint=None, state: dict | None = No
     return path
 
 
-def _make_env(k: int, sensor_radius=None, height_max=None) -> Callable:
+def _make_env(k: int, **env_kwargs) -> Callable:
     def thunk():
-        return DroneExploreEnv(StageSampler(k), sensor_radius=sensor_radius, height_max=height_max)
+        return DroneExploreEnv(StageSampler(k), **env_kwargs)
     return thunk
 
 
@@ -187,12 +187,16 @@ def make_model(env, seed: int = 0, **overrides) -> MaskablePPO:
 
 def train(run: str, *, stages=(1, 2, 3, 4), total_steps: int, seed: int = 0, n_envs: int = 4,
           vec_env: str = "dummy", on_checkpoint=None, resume: bool = False, meta_extra: dict | None = None,
+          landing_bonus: float = 0.0, outage_keep: float = 0.0, init_from: str | None = None,
           **model_overrides) -> None:
     """Train `run` through `stages`; checkpoints at CHECKPOINT_PCTS, one log row per rollout.
 
     vec_env ("dummy" | "subproc"), on_checkpoint(run, pct, path) and resume are additions with defaults: the training
     script uses on_checkpoint to commit and push each checkpoint. model_overrides go to MaskablePPO (tests only).
     meta_extra is merged into meta.json (probe runs record what they changed there).
+    landing_bonus / outage_keep go to every DroneExploreEnv (training-only reward variants, decision 22).
+    init_from="<run>:<pct>" starts a new run from that checkpoint's model and its curriculum stage and window;
+    the new run counts its own total_steps from 0.
     resume=True continues from the latest checkpoint of `run` (model, curriculum stage and window, episode count);
     rows of train.csv written after that checkpoint are dropped. The environments are reseeded with
     seed + checkpoint step, so a resumed run is reproducible but not identical to an uninterrupted one.
@@ -205,7 +209,9 @@ def train(run: str, *, stages=(1, 2, 3, 4), total_steps: int, seed: int = 0, n_e
     args = dict(run=run, stages=list(stages), total_steps=total_steps, seed=seed, n_envs=n_envs, vec_env=vec_env,
                 torch_threads=TORCH_THREADS,
                 settings={**dict(gamma=GAMMA, n_steps=N_STEPS, batch_size=BATCH_SIZE, n_epochs=N_EPOCHS,
-                                 ent_coef=ENT_COEF), **model_overrides}, **(meta_extra or {}))
+                                 ent_coef=ENT_COEF), **model_overrides},
+                landing_bonus=landing_bonus, outage_keep=outage_keep, init_from=init_from, **(meta_extra or {}))
+    env_kwargs = dict(landing_bonus=landing_bonus, outage_keep=outage_keep)
     found = _latest_checkpoint(run) if resume else None
     if resume and found is None:
         raise FileNotFoundError(f"no checkpoint with a state file to resume {run} from")
@@ -214,14 +220,32 @@ def train(run: str, *, stages=(1, 2, 3, 4), total_steps: int, seed: int = 0, n_e
         return
     cur = Curriculum(stages)
     if found is None:
-        venv = cls([_make_env(stages[0]) for _ in range(n_envs)])
+        if init_from is not None:
+            src_run, src_pct = init_from.rsplit(":", 1)
+            src = json.loads(_state_path(src_run, int(src_pct)).read_text())
+            src_stage = src["stages"][src["stage_idx"]]
+            if src_stage not in stages:
+                raise ValueError(f"{init_from} is on stage {src_stage}, not in {list(stages)}")
+            cur.idx = stages.index(src_stage)
+            cur.window.extend(tuple(w) for w in src["window"])
+        venv = cls([_make_env(cur.stage, **env_kwargs) for _ in range(n_envs)])
+        if cur.idx > 0:
+            venv.env_method("set_stage", cur.stage, c.MIX_PREV)
         venv.seed(seed)  # env i resets with seed + i first; afterwards its own np_random continues
         c.write_run_meta(log.parent, **args)
         with open(log, "w", newline="") as f:
             csv.DictWriter(f, fieldnames=c.TRAIN_LOG_COLUMNS).writeheader()
-        model = make_model(venv, seed=seed, **model_overrides)
-        _save(model, run, 0, on_checkpoint, {"num_timesteps": 0, "stage_idx": 0, "stages": list(stages),
-                                             "window": [], "episodes": 0, "elapsed": 0.0})
+        if init_from is not None:
+            model = MaskablePPO.load(str(c.checkpoint_path(src_run, int(src_pct))), env=venv, device="cpu",
+                                     seed=seed, **model_overrides)
+            model.set_random_seed(seed)
+            model.num_timesteps = 0  # the new run counts its own steps
+            print(f"[{run}] initialised from {init_from} (stage {cur.stage}, window {len(cur.window)})", flush=True)
+        else:
+            model = make_model(venv, seed=seed, **model_overrides)
+        _save(model, run, 0, on_checkpoint, {"num_timesteps": 0, "stage_idx": cur.idx, "stages": list(stages),
+                                             "window": [list(w) for w in cur.window], "episodes": 0,
+                                             "elapsed": 0.0})
         cb = _TrainCallback(run, cur, total_steps, on_checkpoint)
     else:
         pct, st = found
@@ -230,7 +254,7 @@ def train(run: str, *, stages=(1, 2, 3, 4), total_steps: int, seed: int = 0, n_e
         step = int(st["num_timesteps"])
         cur.idx = int(st["stage_idx"])
         cur.window.extend(tuple(w) for w in st["window"])
-        venv = cls([_make_env(cur.stage) for _ in range(n_envs)])
+        venv = cls([_make_env(cur.stage, **env_kwargs) for _ in range(n_envs)])
         if cur.idx > 0:
             venv.env_method("set_stage", cur.stage, c.MIX_PREV)
         venv.seed(seed + step)
@@ -248,7 +272,7 @@ def train(run: str, *, stages=(1, 2, 3, 4), total_steps: int, seed: int = 0, n_e
         remaining = total_steps - model.num_timesteps
         if remaining > 0:
             model.learn(total_timesteps=remaining, callback=cb, reset_num_timesteps=found is None)
-        _save(model, run, 100, on_checkpoint, cb.state() if cb.model is not None else None)
+        _save(model, run, 100, on_checkpoint, cb.state() if getattr(cb, "model", None) is not None else None)
     finally:
         venv.close()
     if cur.idx < len(stages) - 1:
@@ -279,6 +303,7 @@ def _truncate_log(log: Path, step: int) -> None:
 
 def load_policy(path) -> c.Policy:
     """A deterministic policy(obs, mask, state) from a checkpoint; it applies the mask it is given."""
+    torch.set_num_threads(1)  # evaluation runs one episode at a time; more threads only fight each other
     model = MaskablePPO.load(str(path), device="cpu")
 
     def policy(obs, mask, state) -> int:
