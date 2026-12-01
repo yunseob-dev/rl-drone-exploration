@@ -6,8 +6,7 @@ it (13 x 13, all levels) and a frozen gain predictor (EXP-06 "patch"). Candidate
 the residual's last layer starts at zero, so the 0 % checkpoint's deterministic choice is pred_patch's. PPO learns
 the residual and the value; the predictor's weights stay fixed. The return logit is a constant (the mask decides).
 
-The patches and the predictor come from gainpred.py (dev2) when it is merged; until then stand-ins written to the
-12d signatures (and to scripts/exp06_gain_pred.py, whose patch.pt they load) are used.
+The patches and the predictor come from gainpred.py (dev2).
 """
 from __future__ import annotations
 
@@ -22,6 +21,7 @@ from torch import nn
 
 from . import contract as c
 from .core import repo_root
+from .gainpred import PATCH_R, PatchPredictor, cand_patches, load_predictor, patch_at  # noqa: F401
 from .macro import MacroController
 from .select import SelectEnv, sel_candidates, sel_mask, sel_observation
 from .sensor import ray_table
@@ -31,56 +31,6 @@ __all__ = ["MapNet", "MapPolicyNet", "MapSelectEnv", "MapSelectPolicy", "map_obs
 PATCH_SIDE = 13
 ENC = 128  # the predictor head's hidden width (its candidate encoding)
 RES = 64  # residual / value hidden width
-
-
-# --- Patches and predictor: dev2's gainpred.py when available, else stand-ins to the 12d signatures.
-
-try:  # pragma: no cover - depends on dev2's merge
-    from .gainpred import PATCH_R, PatchPredictor, cand_patches, load_predictor, patch_at  # type: ignore
-except ImportError:  # pragma: no cover
-    PATCH_R = 6
-
-    def patch_at(known: np.ndarray, cell) -> np.ndarray:
-        """(HEIGHT_MAX, 13, 13) codes around `cell`; outside the building and missing levels are K_BLOCKED."""
-        d = known.shape[0]
-        pk = np.pad(known, ((0, c.HEIGHT_MAX - d), (PATCH_R, PATCH_R), (PATCH_R, PATCH_R)),
-                    constant_values=c.K_BLOCKED)
-        _, y, x = (int(v) for v in cell)
-        return pk[:, y:y + 2 * PATCH_R + 1, x:x + 2 * PATCH_R + 1]
-
-    def cand_patches(state: c.ExploreState, cand) -> np.ndarray:
-        out = np.zeros((c.SEL_K, c.HEIGHT_MAX, PATCH_SIDE, PATCH_SIDE), dtype=np.uint8)
-        if len(cand.cells):
-            d = state.known.shape[0]
-            pk = np.pad(state.known, ((0, c.HEIGHT_MAX - d), (PATCH_R, PATCH_R), (PATCH_R, PATCH_R)),
-                        constant_values=c.K_BLOCKED)
-            for i, (_, y, x) in enumerate(np.asarray(cand.cells, dtype=int)):
-                out[i] = pk[:, y:y + 2 * PATCH_R + 1, x:x + 2 * PATCH_R + 1]
-        return out
-
-    class PatchPredictor(nn.Module):
-        """EXP-06 "patch": conv over the one-hot patch, then [conv, feats21] -> 128 -> 128 -> gain / 100."""
-
-        def __init__(self, in_feats: int = c.SEL_FEATS + c.VEC_DIM, levels: int = c.HEIGHT_MAX, ch: int = 32,
-                     hidden: int = ENC):
-            super().__init__()
-            self.conv = nn.Sequential(nn.Conv2d(3 * levels, ch, 3, padding=1), nn.ReLU(),
-                                      nn.Conv2d(ch, ch, 3, stride=2, padding=1), nn.ReLU(),
-                                      nn.Conv2d(ch, ch, 3, stride=2, padding=1), nn.ReLU(), nn.Flatten())
-            self.head = nn.Sequential(nn.Linear(ch * 16 + in_feats, hidden), nn.ReLU(), nn.Linear(hidden, hidden),
-                                      nn.ReLU(), nn.Linear(hidden, 1))
-
-        def forward(self, x, patch):
-            return self.head(torch.cat([self.conv(patch), x], dim=1)).squeeze(-1)
-
-    def load_predictor(path) -> PatchPredictor:
-        ck = torch.load(Path(path), weights_only=True)
-        model = PatchPredictor(ck["in_feats"], ck["levels"])
-        model.load_state_dict(ck["state_dict"])
-        model.eval()
-        for p in model.parameters():
-            p.requires_grad_(False)
-        return model
 
 
 def _one_hot(patch_codes: torch.Tensor) -> torch.Tensor:
