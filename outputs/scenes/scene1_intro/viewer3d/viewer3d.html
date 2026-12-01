@@ -94,7 +94,11 @@ function frame(t) {
   const shown = WALLS.filter(([z]) => z <= zcut);
   const known = shown.filter(([z, y, x]) => seen(z, y, x));
   const ghost = ghostEl.checked ? shown.filter(([z, y, x]) => !seen(z, y, x)) : [];
-  const a = mesh(known, seen, zcut);
+  // Revealed walls above the drone's level are drawn semi-transparent so the drone is not hidden behind them.
+  const dzNow = P.cells[t][0];
+  const low = known.filter(([z]) => z <= dzNow), high = known.filter(([z]) => z > dzNow);
+  const a = mesh(low, (z, y, x) => z <= dzNow && seen(z, y, x), zcut);
+  const h = mesh(high, seen, zcut);
   const g = mesh(ghost, isWall, zcut);
   const path = P.cells.slice(0, t + 1);
   // Path segments above the level cut are hidden: a cell above the cut becomes a gap (null) in the line.
@@ -104,6 +108,9 @@ function frame(t) {
     {type: "mesh3d", x: a.X, y: a.Y, z: a.Z, i: a.I, j: a.J, k: a.K, intensity: a.C, intensitymode: "vertex",
      colorscale: [[0, "#2c4f7c"], [1, "#7fb3e0"]], cmin: 0, cmax: Math.max(1, D - 1), showscale: false,
      flatshading: true, lighting: {ambient: 0.55, diffuse: 0.8, specular: 0.05}, hoverinfo: "skip", name: "seen"},
+    {type: "mesh3d", x: h.X, y: h.Y, z: h.Z, i: h.I, j: h.J, k: h.K, intensity: h.C, intensitymode: "vertex",
+     colorscale: [[0, "#2c4f7c"], [1, "#7fb3e0"]], cmin: 0, cmax: Math.max(1, D - 1), showscale: false,
+     opacity: 0.3, flatshading: true, hoverinfo: "skip", name: "seen above the drone"},
     {type: "mesh3d", x: g.X, y: g.Y, z: g.Z, i: g.I, j: g.J, k: g.K, color: "#b0b0b0", opacity: 0.12,
      flatshading: true, hoverinfo: "skip", name: "unknown"},
     {type: "scatter3d", mode: "lines", x: ctr(2), y: ctr(1), z: ctr(0), line: {color: "#e08c1e", width: 5}, connectgaps: false,

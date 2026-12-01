@@ -1,5 +1,5 @@
 {
-  "commit": "0f65e7825043549b6e524ee86117c4e6f92e4567",
+  "commit": "d6ca089e4b0c878558f95748943f2c025c51fbf8",
   "branch": "feat/viz",
   "dirty": false,
   "command": "scripts/record_viewer.py --policy nearest --building stage4:2000000 --battery L0.25 --out-dir outputs/scenes/scene2_frontier --name viewer3d --deg-per-frame 0 --azim -100 --elev 2.2 --radius 1.1 --stills 40,70,last",
@@ -12,7 +12,7 @@
     "platform": "Linux-6.18.44-fc-v1045-x86_64-with-glibc2.39",
     "cpus": 4
   },
-  "time_utc": "2026-12-01T04:24:22+00:00",
+  "time_utc": "2026-12-01T04:35:59+00:00",
   "scene_video": "viewer3d",
   "fake": false,
   "policy": "nearest",
