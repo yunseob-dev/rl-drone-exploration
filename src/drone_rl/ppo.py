@@ -1,0 +1,213 @@
+"""MaskablePPO training with a curriculum, and loading a trained policy. SB3 and torch are imported only here.
+
+Contract: docs/dev/02-contracts.md, section 12; flows 10 and 11 of docs/dev/03-flows.md.
+"""
+from __future__ import annotations
+
+import csv
+import time
+from collections import deque
+from pathlib import Path
+from typing import Callable
+
+import numpy as np
+import torch
+from gymnasium import spaces
+from sb3_contrib import MaskablePPO
+from stable_baselines3.common.callbacks import BaseCallback
+from stable_baselines3.common.torch_layers import BaseFeaturesExtractor
+from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv
+from torch import nn
+
+from . import contract as c
+from .env import DroneExploreEnv, StageSampler
+
+__all__ = ["Curriculum", "SmallCNN", "load_policy", "make_model", "train"]
+
+# DRAFT settings (section 12); the orchestrator fixes them after the training trial.
+GAMMA = 1.0
+N_STEPS = 1024
+BATCH_SIZE = 256
+N_EPOCHS = 10
+ENT_COEF = 0.01
+TORCH_THREADS = 2
+FEATURES_DIM = 128
+
+
+class SmallCNN(BaseFeaturesExtractor):
+    """map (3 * height_max, VIEW, VIEW) through a small CNN, vec (VEC_DIM,) through a linear layer -> FEATURES_DIM."""
+
+    def __init__(self, observation_space: spaces.Dict, features_dim: int = FEATURES_DIM):
+        super().__init__(observation_space, features_dim)
+        ch = observation_space["map"].shape[0]
+        self.cnn = nn.Sequential(
+            nn.Conv2d(ch, 32, 3, padding=1), nn.ReLU(),
+            nn.Conv2d(32, 64, 3, stride=2, padding=1), nn.ReLU(),
+            nn.Conv2d(64, 64, 3, stride=2, padding=1), nn.ReLU(),
+            nn.Flatten(),
+        )
+        with torch.no_grad():
+            n_flat = self.cnn(torch.zeros(1, *observation_space["map"].shape)).shape[1]
+        n_vec = observation_space["vec"].shape[0]
+        self.vec = nn.Sequential(nn.Linear(n_vec, 32), nn.ReLU())
+        self.head = nn.Sequential(nn.Linear(n_flat + 32, features_dim), nn.ReLU())
+
+    def forward(self, obs: dict) -> torch.Tensor:
+        return self.head(torch.cat([self.cnn(obs["map"].float()), self.vec(obs["vec"].float())], dim=1))
+
+
+class Curriculum:
+    """Promotion bookkeeping, free of SB3 so that it can be tested with made-up episode results.
+
+    Only episodes whose info["stage"] is the current stage count. Promotion is judged only on a full window of
+    PROMOTE_WINDOW episodes; it needs both the return rate and the mean effective coverage; the last stage of
+    `stages` never promotes. The window is emptied on promotion.
+    """
+
+    def __init__(self, stages):
+        self.stages = tuple(int(k) for k in stages)
+        self.idx = 0
+        self.window: deque = deque(maxlen=c.PROMOTE_WINDOW)
+
+    @property
+    def stage(self) -> int:
+        return self.stages[self.idx]
+
+    def add(self, info: dict, ep_len: int, ep_reward: float) -> int | None:
+        """Count one finished episode; returns the new stage when this episode triggers a promotion."""
+        if info.get("stage") != self.stage:
+            return None
+        cov = float(info["coverage"])
+        ok = bool(info["success"])
+        self.window.append((ok, cov if ok else 0.0, cov, int(ep_len), float(ep_reward)))
+        if len(self.window) < c.PROMOTE_WINDOW or self.idx == len(self.stages) - 1:
+            return None
+        rate = np.mean([w[0] for w in self.window])
+        eff = np.mean([w[1] for w in self.window])
+        if rate >= c.PROMOTE_RETURN_RATE and eff >= c.PROMOTE_COVERAGE[self.stage]:
+            self.idx += 1
+            self.window.clear()
+            return self.stage
+        return None
+
+    def means(self) -> dict:
+        """Window means for the training log; empty strings when no episode of the current stage finished yet."""
+        keys = ("return_rate", "eff_coverage_mean", "coverage_mean", "ep_len_mean", "ep_reward_mean")
+        if not self.window:
+            return {k: "" for k in keys}
+        arr = np.array(self.window, dtype=float)
+        return {k: float(arr[:, i].mean()) for i, k in enumerate(keys)}
+
+
+class _TrainCallback(BaseCallback):
+    """Feeds finished episodes to the curriculum, writes one log row per rollout, saves the 25 / 50 % checkpoints."""
+
+    def __init__(self, run: str, curriculum: Curriculum, total_steps: int, on_checkpoint=None):
+        super().__init__()
+        self.run, self.cur, self.total = run, curriculum, total_steps
+        self.on_checkpoint = on_checkpoint
+        self.pending = [p for p in c.CHECKPOINT_PCTS if 0 < p < 100]
+        self.episodes = 0
+        self.t0 = time.perf_counter()
+        self.log_path = c.train_log_path(run)
+
+    def _on_training_start(self) -> None:
+        n = self.training_env.num_envs
+        self.ep_rew = np.zeros(n)
+        self.ep_len = np.zeros(n, dtype=int)
+        self.t0 = time.perf_counter()
+
+    def _on_step(self) -> bool:
+        rewards, dones, infos = self.locals["rewards"], self.locals["dones"], self.locals["infos"]
+        self.ep_rew += rewards
+        self.ep_len += 1
+        for i in np.flatnonzero(dones):
+            self.episodes += 1
+            new = self.cur.add(infos[i], self.ep_len[i], self.ep_rew[i])
+            if new is not None:
+                self.training_env.env_method("set_stage", new, c.MIX_PREV)
+                if self.verbose:
+                    print(f"[{self.run}] step {self.num_timesteps}: promoted to stage {new}", flush=True)
+            self.ep_rew[i], self.ep_len[i] = 0.0, 0
+        while self.pending and self.num_timesteps >= self.pending[0] * self.total / 100:
+            pct = self.pending.pop(0)
+            _save(self.model, self.run, pct, self.on_checkpoint)
+        return True
+
+    def _on_rollout_end(self) -> None:
+        s = c.stage(self.cur.stage)
+        row = {"global_step": self.num_timesteps, "episodes": self.episodes, "curriculum_stage": s["stage"],
+               "size": s["size"], "height": s["height"], **self.cur.means(),
+               "fps": self.num_timesteps / max(time.perf_counter() - self.t0, 1e-9)}
+        with open(self.log_path, "a", newline="") as f:
+            csv.DictWriter(f, fieldnames=c.TRAIN_LOG_COLUMNS).writerow(row)
+
+
+def _save(model, run: str, pct: int, on_checkpoint=None) -> Path:
+    path = c.checkpoint_path(run, pct)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    model.save(path)
+    if on_checkpoint is not None:
+        on_checkpoint(run, pct, path)
+    return path
+
+
+def _make_env(k: int, sensor_radius=None, height_max=None) -> Callable:
+    def thunk():
+        return DroneExploreEnv(StageSampler(k), sensor_radius=sensor_radius, height_max=height_max)
+    return thunk
+
+
+def make_model(env, seed: int = 0, **overrides) -> MaskablePPO:
+    """MaskablePPO with the DRAFT settings of section 12 and SmallCNN."""
+    kw = dict(gamma=GAMMA, n_steps=N_STEPS, batch_size=BATCH_SIZE, n_epochs=N_EPOCHS, ent_coef=ENT_COEF,
+              seed=seed, device="cpu", verbose=0,
+              policy_kwargs=dict(features_extractor_class=SmallCNN, normalize_images=False,
+                                 features_extractor_kwargs=dict(features_dim=FEATURES_DIM)))
+    kw.update(overrides)
+    return MaskablePPO("MultiInputPolicy", env, **kw)
+
+
+def train(run: str, *, stages=(1, 2, 3, 4), total_steps: int, seed: int = 0, n_envs: int = 4,
+          vec_env: str = "dummy", on_checkpoint=None, **model_overrides) -> None:
+    """Train `run` through `stages`; checkpoints at CHECKPOINT_PCTS, one log row per rollout.
+
+    vec_env ("dummy" | "subproc") and on_checkpoint(run, pct, path) are additions with defaults: the training
+    script uses on_checkpoint to commit and push each checkpoint. model_overrides go to MaskablePPO (tests only).
+    """
+    torch.set_num_threads(TORCH_THREADS)
+    stages = tuple(int(k) for k in stages)
+    cls = {"dummy": DummyVecEnv, "subproc": SubprocVecEnv}[vec_env]
+    venv = cls([_make_env(stages[0]) for _ in range(n_envs)])
+    venv.seed(seed)  # env i resets with seed + i first; afterwards its own np_random continues
+    log = c.train_log_path(run)
+    log.parent.mkdir(parents=True, exist_ok=True)
+    c.write_run_meta(log.parent, run=run, stages=list(stages), total_steps=total_steps, seed=seed, n_envs=n_envs,
+                     vec_env=vec_env, torch_threads=TORCH_THREADS,
+                     settings={**dict(gamma=GAMMA, n_steps=N_STEPS, batch_size=BATCH_SIZE, n_epochs=N_EPOCHS,
+                                      ent_coef=ENT_COEF), **model_overrides})
+    with open(log, "w", newline="") as f:
+        csv.DictWriter(f, fieldnames=c.TRAIN_LOG_COLUMNS).writeheader()
+    model = make_model(venv, seed=seed, **model_overrides)
+    cur = Curriculum(stages)
+    _save(model, run, 0, on_checkpoint)
+    cb = _TrainCallback(run, cur, total_steps, on_checkpoint)
+    cb.verbose = 1
+    try:
+        model.learn(total_timesteps=total_steps, callback=cb)
+        _save(model, run, 100, on_checkpoint)
+    finally:
+        venv.close()
+    if cur.idx < len(stages) - 1:
+        print(f"[{run}] finished on stage {cur.stage} without reaching stage {stages[-1]}", flush=True)
+
+
+def load_policy(path) -> c.Policy:
+    """A deterministic policy(obs, mask, state) from a checkpoint; it applies the mask it is given."""
+    model = MaskablePPO.load(str(path), device="cpu")
+
+    def policy(obs, mask, state) -> int:
+        action, _ = model.predict(obs, action_masks=np.asarray(mask, dtype=bool), deterministic=True)
+        return int(action)
+
+    return policy

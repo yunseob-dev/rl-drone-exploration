@@ -1,0 +1,55 @@
+"""Train MaskablePPO with the curriculum (docs/dev/02-contracts.md, section 12).
+
+    uv run python scripts/train_ppo.py --run ppo_smoke_16 --stages 1 2 --total-steps 300000 --git-push
+
+With --git-push every checkpoint is committed with the training log and meta.json and pushed to the current
+branch (docs/dev/00-rules.md, "산출물"), so a reclaimed container loses at most one checkpoint interval.
+"""
+from __future__ import annotations
+
+import argparse
+import subprocess
+import time
+
+from drone_rl import contract as c
+from drone_rl.core import repo_root
+from drone_rl.ppo import train
+
+
+def _git(*args) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", *args], cwd=repo_root(), capture_output=True, text=True)
+
+
+def git_checkpoint(run: str, pct: int, path) -> None:
+    """Commit the checkpoint, train.csv and meta.json of `run`, then push the current branch (4 tries)."""
+    _git("add", str(c.checkpoint_path(run, pct)), str(c.train_log_path(run).parent))
+    res = _git("commit", "-m", f"chore: {run} 체크포인트 {pct}%와 학습 기록을 남긴다")
+    if res.returncode != 0:
+        print(f"[git] nothing committed for {run} {pct}%: {res.stdout.strip()} {res.stderr.strip()}", flush=True)
+        return
+    branch = _git("rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
+    for i in range(4):
+        res = _git("push", "-u", "origin", branch)
+        if res.returncode == 0:
+            print(f"[git] pushed {run} {pct}%", flush=True)
+            return
+        time.sleep(2 ** (i + 1))
+    print(f"[git] push failed for {run} {pct}%: {res.stderr.strip()}", flush=True)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--run", required=True, help="ppo_<description>_<size>")
+    ap.add_argument("--stages", type=int, nargs="+", default=[1, 2, 3, 4])
+    ap.add_argument("--total-steps", type=int, required=True)
+    ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--n-envs", type=int, default=4)
+    ap.add_argument("--vec-env", choices=("dummy", "subproc"), default="dummy")
+    ap.add_argument("--git-push", action="store_true", help="commit and push every checkpoint")
+    args = ap.parse_args()
+    train(args.run, stages=tuple(args.stages), total_steps=args.total_steps, seed=args.seed, n_envs=args.n_envs,
+          vec_env=args.vec_env, on_checkpoint=git_checkpoint if args.git_push else None)
+
+
+if __name__ == "__main__":
+    main()
