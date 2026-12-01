@@ -1,0 +1,15 @@
+{
+  "episodes": 500,
+  "decisions": 13705,
+  "rows": 214062,
+  "patch_shape": [
+    6,
+    13,
+    13
+  ],
+  "bytes_uncompressed": 239329316,
+  "file_bytes": 13337599,
+  "seconds": 529.1,
+  "gain_mean": 105.6760050826396,
+  "gain_zero_share": 0.07860806682176191
+}
