@@ -164,3 +164,22 @@ def test_one_meta_per_step_and_stages_reuse_levels_records(mh, monkeypatch, caps
     assert rows[1]["eff_coverage_mean"] == ev.summarize(ev.load_records(name))["eff_coverage_mean"]
     step = json.loads((c.exp_dir(mh.EXP) / "meta_stages.json").read_text())
     assert step["step"] == "stages" and step["commit"] == "abc"
+
+
+@pytest.mark.slow
+def test_learned_policies_use_spawn_workers_and_match_one_process(monkeypatch):
+    """A real checkpoint (tracked in outputs/) on real stage-2 buildings of training seeds: spawn workers give the
+    same records as one process, also after the parent itself has loaded torch (the fork hang)."""
+    ckpt = c.checkpoint_path("ppo_probe_bat_16", 100)
+    real_root = repo_root() / "outputs"
+    if not (real_root / ckpt.relative_to(c.OUTPUT_ROOT)).exists():
+        pytest.skip("checkpoint not in this checkout")
+    monkeypatch.setattr(c, "OUTPUT_ROOT", real_root)  # read the checkpoint; nothing is written
+    from drone_rl import building
+
+    monkeypatch.setattr(ev, "_stage_building", building.stage_building)
+    monkeypatch.setitem(c.SEED_SETS, "pre", (100, 101, 102))
+    spec = "ppo:ppo_probe_bat_16:100"
+    one = ev.run_batch(spec, "stage2", "pre", "L0.5")  # loads torch in this process first
+    two = ev.run_batch(spec, "stage2", "pre", "L0.5", workers=2)
+    assert strip(one) == strip(two)

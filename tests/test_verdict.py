@@ -106,7 +106,7 @@ def test_missing_gate4_records_stop_the_verdict(vd):
 
 def test_full_run_writes_verdict_and_diffs_and_measures_once(vd, capsys):
     gate4(vd)
-    out = vd.run_verdict("ppo_t_32", 100, ["L0.25"], curve_levels=(), workers=2)
+    out = vd.run_verdict("ppo_t_32", 100, ["L0.25"], curve_levels=(), workers=1)
     assert list(out)[:3] == ["commit", "conditions", "levels"]
     cond = out["conditions"]
     assert (cond["headroom_ok"], cond["policy_return_ok"], cond["rule_return_ok"]) == (True, True, True)
@@ -204,7 +204,7 @@ def test_defaults_judge_the_three_tight_levels_and_measure_the_curve(vd):
     sig = inspect.signature(ev.paired_verdict).parameters
     assert (sig["min_diff"].default, sig["alpha"].default) == (0.03, 0.05)  # EXP-03 10.1, fixed at e3fcc62
     gate4(vd)
-    out = vd.run_verdict("ppo_t_32", 100, workers=2)
+    out = vd.run_verdict("ppo_t_32", 100, workers=1)
     assert list(out["levels"]) == ["L0125", "L0250", "L0375"]
     assert all(lv["rule"] == "gainlos" for lv in out["levels"].values())
     assert list(out["curve"]) == ["L0500", "L0750", "L1000"]
@@ -220,3 +220,21 @@ def test_the_real_design_document_is_fixed(vd):
     real = repo_root() / "docs/research/03.Experiments/EXP-03_rl-vs-frontier/00_실험_설계.md"
     fixed, line = vd.fixed_state(real)
     assert fixed, line
+
+
+def test_report_makes_markdown_tables_from_the_verdict(vd, capsys):
+    gate4(vd)
+    vd.run_verdict("ppo_t_32", 100, ["L0.25"], curve_levels=("L1.0",), workers=1)
+    capsys.readouterr()
+    assert vd.main(["--report"]) == 0
+    text = capsys.readouterr().out
+    assert (c.exp_dir(vd.EXP) / "summary.md").read_text().strip() == text.strip()
+    assert "### 판정" in text and "| L0250 | gainlos | hyp | 5 |" in text and "| rejected | rejected |" in text
+    assert "넘을 여지 5%p 이상 (EXP-02) | True | 최대 0.2200 (L0.25)" in text
+    # every method of section 4 at the judged level and the curve level
+    for tag in ("L0250", "L1000"):
+        rows = [ln for ln in text.splitlines() if ln.startswith(f"| {tag} | ") and "[" in ln]
+        assert len(rows) == 6, tag
+    assert "이득 ÷ 거리 (가림) ← 비교 상대" in text
+    with pytest.raises(SystemExit):
+        vd.main(["--workers", "1"])  # measuring needs --run and --pct

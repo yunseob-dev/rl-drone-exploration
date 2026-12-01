@@ -138,13 +138,36 @@ def to_record(trace: EpisodeTrace, *, method: str, run: str, pct: int | None, fa
     )
 
 
+_WORKER_POLICIES: dict | None = None  # set in worker processes only: one policy per (spec, radius) per process
+
+
+def _worker_init(learned: bool) -> None:
+    """Pool initializer. Workers keep their policies (a checkpoint is loaded once per process, not per building);
+    a learned policy gets one torch thread per worker so that the workers do not fight over the CPUs."""
+    global _WORKER_POLICIES
+    _WORKER_POLICIES = {}
+    if learned:
+        import torch
+
+        torch.set_num_threads(1)
+
+
+def _policy_for(policy_spec: str, sensor_radius: int | None) -> Policy:
+    if _WORKER_POLICIES is None:
+        return make_policy(policy_spec, sensor_radius=sensor_radius)
+    key = (policy_spec, sensor_radius)
+    if key not in _WORKER_POLICIES:  # deterministic policies keep no state across episodes, so one can be reused
+        _WORKER_POLICIES[key] = make_policy(policy_spec, sensor_radius=sensor_radius)
+    return _WORKER_POLICIES[key]
+
+
 def _roll_building(job: tuple) -> list[EpisodeRecord]:
     """Every rep of one building: the unit of work of run_batch (picklable, one per worker task)."""
     policy_spec, family, k, seed, battery_spec, reps, sensor_radius = job
     method, run, pct = parse_policy_spec(policy_spec)
     radius = c.SENSOR_RADIUS if sensor_radius is None else int(sensor_radius)
     env = _make_env(method == "ppo+shield", sensor_radius)
-    policy = None if method == "random" else make_policy(policy_spec, sensor_radius=sensor_radius)
+    policy = None if method == "random" else _policy_for(policy_spec, sensor_radius)
     building = _stage_building(k, seed)
     battery, level = parse_battery(battery_spec, building)
     out = []
@@ -164,8 +187,12 @@ def run_batch(policy_spec: str, family: str, seedset: str, battery_spec: str, *,
     Every building is rolled the same way whatever the number of workers (policies keep no state across episodes,
     `random` is seeded per episode), and the records come back in (seed, rep) order, so the result is the same
     as with one process except for the timing column decide_ms.
+
+    Rule-based policies use `fork` workers. Learned policies (`ppo:`, `ppo+shield:`) use `spawn` workers: torch
+    does not survive a fork once the parent has loaded it (the workers hang), and each worker loads the
+    checkpoint once with one torch thread.
     """
-    parse_policy_spec(policy_spec)
+    method = parse_policy_spec(policy_spec)[0]
     if reps < 1:
         raise ValueError(f"reps must be >= 1, got {reps}")
     if workers < 1:
@@ -179,7 +206,9 @@ def run_batch(policy_spec: str, family: str, seedset: str, battery_spec: str, *,
     else:
         import multiprocessing as mp
 
-        with mp.get_context("fork").Pool(workers) as pool:  # fork: workers inherit the parent's modules as they are
+        learned = method not in RULE_METHODS
+        ctx = mp.get_context("spawn" if learned else "fork")
+        with ctx.Pool(workers, initializer=_worker_init, initargs=(learned,)) as pool:
             chunks = pool.map(_roll_building, jobs, chunksize=1)
     return [r for chunk in chunks for r in chunk]
 
