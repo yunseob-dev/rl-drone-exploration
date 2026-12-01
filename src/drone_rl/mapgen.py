@@ -35,8 +35,11 @@ def _free_at(grid: np.ndarray, y: int, x: int) -> bool:
     return 0 <= y < grid.shape[0] and 0 <= x < grid.shape[1] and grid[y, x] == FREE
 
 
-def _cut_doors(line: np.ndarray, rng: np.random.Generator, doors: int, width: int) -> None:
-    """Open one door of `width` inside each of `doors` equal segments of a wall line (a view)."""
+def _cut_doors(line: np.ndarray, rng: np.random.Generator, doors: int, width: int, record: list | None = None) -> None:
+    """Open one door of `width` inside each of `doors` equal segments of a wall line (a view).
+
+    record (drone-dev1): when a list is given, the opened indices along `line` are appended to it.
+    """
     n = len(line)
     edges = [i * n // doors for i in range(doors + 1)]
     for a, b in zip(edges, edges[1:]):
@@ -44,10 +47,15 @@ def _cut_doors(line: np.ndarray, rng: np.random.Generator, doors: int, width: in
             w = min(width, b - a)
             p = int(rng.integers(a, b - w + 1))
             line[p : p + w] = FREE
+            if record is not None:
+                record.extend(range(p, p + w))
 
 
-def _divide(grid, rng, y0, x0, y1, x1, min_room, doors, width) -> int:
-    """Split [y0..y1] x [x0..x1] recursively; returns the number of rooms made."""
+def _divide(grid, rng, y0, x0, y1, x1, min_room, doors, width, record: list | None = None) -> int:
+    """Split [y0..y1] x [x0..x1] recursively; returns the number of rooms made.
+
+    record (drone-dev1): when a list is given, every cell opened by _cut_doors is appended as (y, x).
+    """
     span = 2 * min_room + 1
     h, w = y1 - y0 + 1, x1 - x0 + 1
     can_v, can_h = w >= span, h >= span
@@ -66,15 +74,20 @@ def _divide(grid, rng, y0, x0, y1, x1, min_room, doors, width) -> int:
     if not cands:
         return 1
     c = cands[int(rng.integers(len(cands)))]
+    opened: list | None = None if record is None else []
     if vertical:
         grid[y0 : y1 + 1, c] = WALL
-        _cut_doors(grid[y0 : y1 + 1, c], rng, doors, width)
-        return (_divide(grid, rng, y0, x0, y1, c - 1, min_room, doors, width)
-                + _divide(grid, rng, y0, c + 1, y1, x1, min_room, doors, width))
+        _cut_doors(grid[y0 : y1 + 1, c], rng, doors, width, opened)
+        if record is not None:
+            record.extend((y0 + i, c) for i in opened)
+        return (_divide(grid, rng, y0, x0, y1, c - 1, min_room, doors, width, record)
+                + _divide(grid, rng, y0, c + 1, y1, x1, min_room, doors, width, record))
     grid[c, x0 : x1 + 1] = WALL
-    _cut_doors(grid[c, x0 : x1 + 1], rng, doors, width)
-    return (_divide(grid, rng, y0, x0, c - 1, x1, min_room, doors, width)
-            + _divide(grid, rng, c + 1, x0, y1, x1, min_room, doors, width))
+    _cut_doors(grid[c, x0 : x1 + 1], rng, doors, width, opened)
+    if record is not None:
+        record.extend((c, x0 + i) for i in opened)
+    return (_divide(grid, rng, y0, x0, c - 1, x1, min_room, doors, width, record)
+            + _divide(grid, rng, c + 1, x0, y1, x1, min_room, doors, width, record))
 
 
 def _place_pillars(grid: np.ndarray, rng: np.random.Generator, density: float) -> None:
@@ -153,6 +166,30 @@ def generate(
         "generator": GENERATOR,
     }
     return Instance(grid, (sy, sx), (gy, gx), seed, params)
+
+
+def generate_with_doors(size: int, seed: int, **plan_args) -> tuple[Instance, np.ndarray]:
+    """(plan, door cells): the plan is exactly generate(size, seed, **plan_args); doors is an (H, W) bool array.
+
+    Added by drone-dev1 (docs/dev/02-contracts.md, section 6). A door cell is a cell opened by _cut_doors that is
+    still free after _place_pillars. The division and pillars are replayed with the same generator and draw
+    order as generate, with only the record argument added; the replayed grid is checked against the plan.
+    """
+    inst = generate(size, seed, **plan_args)
+    p = inst.params
+    rng = np.random.default_rng(seed)
+    grid = np.full((size, size), FREE, dtype=np.uint8)
+    opened: list = []
+    _divide(grid, rng, 0, 0, size - 1, size - 1, p["min_room"], p["doors_per_wall"], p["door_width"], opened)
+    if p["obstacle_density"] > 0:
+        _place_pillars(grid, rng, p["obstacle_density"])
+    if not np.array_equal(grid, inst.grid):
+        raise RuntimeError("replayed plan differs from generate()")  # cannot happen unless generate changes
+    doors = np.zeros((size, size), dtype=bool)
+    for y, x in opened:
+        doors[y, x] = True
+    doors &= inst.grid == FREE
+    return inst, doors
 
 
 # Curriculum. A stage's plan is generate(s["size"], seed, **s["gen"]).
