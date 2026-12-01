@@ -23,7 +23,7 @@ from .core3d import DIRS3, HYP_SEEDS, HYP_SEEDS_EXTRA, Z_DOWN, Z_UP, Cell3, in_b
 from .mapgen3d import bfs_distances3
 
 __all__ = [
-    "A_LAND", "A_RETURN", "BATTERY_NORM", "CAND_FEATS", "CAND_K", "GAIN_NORM", "HL_N_ACTIONS", "HL_OBS_DIM", "BEAM_DEPTH", "CHECKPOINT_PCTS", "C_BATTERY", "DIRS3", "EVAL_RECORD_COLUMNS", "EVAL_SEEDS",
+    "A_LAND", "A_RETURN", "BATTERY_NORM", "SEL_A_RETURN", "SEL_FEATS", "SEL_K", "SEL_N_ACTIONS", "SEL_OBS_DIM", "SEL_REDECIDE", "CAND_FEATS", "CAND_K", "GAIN_NORM", "HL_N_ACTIONS", "HL_OBS_DIM", "BEAM_DEPTH", "CHECKPOINT_PCTS", "C_BATTERY", "DIRS3", "EVAL_RECORD_COLUMNS", "EVAL_SEEDS",
     "FAIL_BATTERY_OUT", "FREE", "HEIGHT_MAX", "HYP_SEEDS", "HYP_SEEDS_EXTRA", "K_BLOCKED", "K_FREE", "K_UNKNOWN",
     "LINTEL_DEPTH", "MAP_CHANNELS", "METHODS", "MIX_PREV", "N_ACTIONS", "N_MOVES", "OUTPUT_ROOT", "PRE_SEEDS",
     "PROMOTE_COVERAGE", "PROMOTE_RETURN_RATE", "PROMOTE_WINDOW", "R_REVEAL", "SEED_SETS", "SENSOR_RADIUS",
@@ -53,6 +53,17 @@ HL_N_ACTIONS = CAND_K + 1
 CAND_FEATS = 10  # per slot: valid, P, H, margin, los_gain, ball_gain, los_gain/P, dz, dy, dx (02-contracts)
 HL_OBS_DIM = CAND_K * CAND_FEATS + 8  # candidate block, then the primitive env's VEC_DIM vector unchanged
 GAIN_NORM = 1000.0  # divides gain counts (a radius-6 ball holds 925 cells)
+
+# --- Selection-only policy (decision 25, 02-contracts 12c). Return is decided by the rule, never by the policy:
+# candidates are frontier cells with P >= 1, H >= 0 and P + H <= battery (frontier.candidates(shield=True)), ranked
+# like gainlos, at most SEL_K; the return action is legal only when there is no candidate. The 12b constants above
+# stay for the hl_* checkpoints.
+SEL_K = 16
+SEL_A_RETURN = SEL_K
+SEL_N_ACTIONS = SEL_K + 1
+SEL_FEATS = 13  # the 12b ten, then P / battery, (P + H) / battery, (los_gain / P) / max over this decision's slots
+SEL_OBS_DIM = SEL_K * SEL_FEATS + 8  # candidate block, then the primitive env's VEC_DIM vector unchanged
+SEL_REDECIDE = ("A", "B")  # A: target reached or no longer frontier; B: A, or the last move revealed a cell
 
 # --- Space. DRAFT values are settled by EXP-01 / EXP-02.
 SIZE_MAX = 32  # DRAFT: side of the largest building, used for normalisation
@@ -84,8 +95,10 @@ PRE_SEEDS = tuple(range(4_000_000, 4_000_200))  # pre-study measurements (EXP-01
 SEED_SETS = {"eval": EVAL_SEEDS, "val": VAL_SEEDS, "hyp": HYP_SEEDS, "hypx": HYP_SEEDS_EXTRA, "pre": PRE_SEEDS}
 
 FAIL_BATTERY_OUT = "battery_out"
-METHODS = ("random", "nearest", "gain", "gainlos", "oracle", "ppo", "ppo+shield", "oracle_cand8", "oracle_cand16")
-# "ppo" = high-level policy (decision 24). "oracle_cand<K>": EXP-04 diagnostic, oracle score restricted to the K candidates
+METHODS = ("random", "nearest", "gain", "gainlos", "oracle", "ppo", "ppo+shield", "oracle_cand8", "oracle_cand16",
+           "hl_first_a", "hl_first_b")
+# "ppo" = the learned policy (high-level 12b or selection-only 12c, told apart by the observation shape).
+# "oracle_cand<K>": EXP-04 diagnostic. "hl_first_<a|b>": EXP-05, always selection slot 0 with re-decision rule A / B
 
 
 @dataclass(frozen=True, eq=False)

@@ -535,6 +535,39 @@ class HLPolicy:                            # contract.Policy. 평가·기록·�
 - **학습:** `train(..., kind="hl")`이면 `HighLevelEnv`와 MLP 정책을 쓴다 (설정은 dev1이 정해 `meta.json`과 보고에 적는다). 학습 기록의 `global_step`, `ep_len_mean`은 결정 횟수다. `load_policy(path, *, deterministic=True, shield=False)`는 관측 공간이 `(HL_OBS_DIM,)`인 모델이면 `HLPolicy`를 돌려준다. 그래서 `evaluate`, `eval_policy.py`, 장면 스크립트는 고치지 않는다 (`ppo+shield`면 `shield=True`로 부른다, dev2).
 - 기본 행동 정책(`kind="cnn"`, 지금까지의 `ppo_curr_*`)은 보조 결과로 남긴다. 판정 대상 `ppo`는 상위 행동 정책이다.
 
+## 12c. 선택만 배우는 정책 (`frontier.py`는 dev2, `select.py`·`ppo.py`는 dev1) — 초안 (결정 25, `EXP-05`, 2026-12-01)
+
+귀환은 규칙이 정하고, 정책은 "갔다가 돌아올 수 있는" 경계 후보 `SEL_K = 16`개 가운데 고르기만 한다. 환경 `DroneExploreEnv`, 보상, 종료, 배터리, 기록(기본 행동 0~6)은 그대로다. 12b절의 상수·함수·체크포인트(`hl_curr_16`, `hl_tight_16`)는 그대로 두고 계속 불러 평가할 수 있어야 한다.
+
+```python
+# frontier.py (dev2)
+sel_features(cand, state) -> np.ndarray     # (SEL_K * SEL_FEATS,) float32
+sel_mask(cand) -> np.ndarray                # (SEL_N_ACTIONS,) bool
+class HLFirst:                              # "hl_first_a" / "hl_first_b": 늘 0번 후보, 후보 없으면 귀환
+    def __init__(self, redecide: str)       # "A" | "B"
+
+# macro.py (dev1): MacroController에 인자 두 개를 더한다. 기본값이면 12b와 똑같이 동작한다.
+MacroController(*, n_cand=CAND_K, redecide="A")   # 귀환 행동 번호 = n_cand
+
+# select.py (dev1)
+class SelectEnv(gym.Env):                   # DroneExploreEnv를 감싼다. 인자는 DroneExploreEnv와 같고 redecide를 더 받는다
+    observation_space = Box(-inf, inf, (SEL_OBS_DIM,), float32); action_space = Discrete(SEL_N_ACTIONS)
+class SelectPolicy:                         # contract.Policy
+    def __init__(self, model, *, deterministic=True, redecide)
+```
+
+- **후보:** `frontier.candidates(state, k=SEL_K, shield=True)`. 즉 `P >= 1`, `H >= 0`, `P + H <= battery`, `gainlos` 순. 0번 후보는 `gainlos`가 고를 칸이다.
+- **마스크 `sel_mask`:** 후보가 하나라도 있으면 그 칸들만 열고 `SEL_A_RETURN`은 닫는다. 후보가 없으면 `SEL_A_RETURN`만 연다. 그래서 정책의 귀환 성공률은 구조상 1.00이다 (시험으로 확인).
+- **특징 `sel_features` (칸 i, 없는 칸은 모두 0):** 12b의 10개 그대로, 이어서 `P / battery`, `(P + H) / battery`, `(los_gain / P) / max_j(los_gain_j / P_j)` (그 결정의 후보 가운데 최댓값, 0번은 1.0). 관측은 `concat(sel_features, obs["vec"])`, 길이 `SEL_OBS_DIM = 216`.
+- **다시 결정하는 규칙 (`redecide`):**
+  - `"A"`: 12b와 같다 (목표에 닿았거나 목표가 더는 경계 칸이 아닐 때).
+  - `"B"`: A, 또는 바로 앞 걸음에서 새 칸이 하나라도 드러났을 때. 판정은 `state.steps > 0 and (state.reveal_step == state.steps).any()`.
+  - 어느 쪽을 쓸지는 `EXP-05` 0단계(`hl_first_a`, `hl_first_b`)로 정해 이 절에 적는다. 정한 규칙을 학습·평가·32칸에 똑같이 쓴다.
+- **신경망 (결정 25 2.3절):** 후보 인코더 [후보 특징 13, 벡터 8] → 64 → 64 (모든 후보 같은 가중치). 문맥은 있는 후보 인코딩의 평균과 최댓값 (128). 후보 점수 [인코딩, 문맥] → 64 → 1. 가치 [문맥, 벡터] → 64 → 1. 귀환의 logit은 상수. 시험: 후보 순서를 바꾸면 logit도 같은 순서로 바뀐다.
+- **학습 (결정 25 2.4절):** 흉내 단계(`hl_first_<규칙>`으로 학습 seed 건물 2,000판, 정책은 라벨 스무딩 0.1 교차 엔트로피로 0번, 가치는 남은 보상 합 회귀, 끝난 모델 = 0% 체크포인트) → `MaskablePPO` 이어 학습 (lr 1e-4, ent_coef 0.003, n_steps 256 × 4, batch 256, epochs 5, target_kl 0.02, γ 1.0). 커리큘럼 없이 목표 단계 하나, `--stage-levels <k>:0.125:0.75`. `train(..., kind="sel")`, `train_ppo.py --kind sel`. 세부(최적화 설정, epoch 수, 이름)는 dev1이 정해 `meta.json`과 보고에 적는다.
+- **`load_policy`:** 관측 공간이 `(SEL_OBS_DIM,)`이면 `SelectPolicy`, `(HL_OBS_DIM,)`이면 `HLPolicy`, 그 밖은 기본 행동 정책. `redecide`는 체크포인트 옆 `ckpt_p<pct>.json`이나 run의 `meta.json`에서 읽는다.
+- **같음 시험:** 같은 건물·배터리·모델에서 `SelectEnv`의 기본 행동열과 `run_episode(env, SelectPolicy(model))`의 행동열·성공·탐사율이 같다 (규칙 A·B 모두).
+
 ## 13. 화면 (`render.py`, `record.py`, `plots.py`, `viewer.py`, dev3) — 확정
 
 ```python
