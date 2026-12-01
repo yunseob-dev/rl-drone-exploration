@@ -1,0 +1,42 @@
+{
+  "commit": "7100babf1ceeef7b3a9aac09a577943eafc5b85d",
+  "branch": "feat/train-s1",
+  "dirty": false,
+  "command": "scripts/exp05_sel32.py --run sel_32_s2",
+  "python": "3.12.3",
+  "versions": {
+    "numpy": "2.5.5"
+  },
+  "machine": {
+    "platform": "Linux-6.18.44-fc-v1045-x86_64-with-glibc2.39",
+    "cpus": 4
+  },
+  "time_utc": "2026-12-01T19:30:10+00:00",
+  "design": "EXP-05 section 6, EXP-03 section 5",
+  "run": "sel_32_s2",
+  "family": "stage4",
+  "seeds": "val",
+  "levels": [
+    "L0.125",
+    "L0.25",
+    "L0.375",
+    "L0.625",
+    "L1.0"
+  ],
+  "deterministic": true,
+  "choice": {
+    "choice_scores": {
+      "0": 0.8785,
+      "25": 0.8754666666666666,
+      "50": 0.8804333333333334,
+      "100": 0.8780666666666667
+    },
+    "chosen_pct": 50,
+    "gate4_mean_return": 1.0,
+    "gate4_pass": true,
+    "chosen_tight_mean_diff_vs_gainlos": 0.001333333333333333,
+    "p100_tight_mean_diff_vs_gainlos": 0.0070999999999999995,
+    "p000_tight_mean_diff_vs_gainlos": 0.0021666666666666666,
+    "hl_first_b_tight_mean_diff_vs_gainlos": 0.0022333333333333333
+  }
+}
