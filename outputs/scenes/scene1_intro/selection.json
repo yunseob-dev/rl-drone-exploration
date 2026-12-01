@@ -3,13 +3,13 @@
   "chosen": {
     "policy": "nearest",
     "building": "stage4:2000000",
-    "battery": "L0.5"
+    "battery": "L0.125"
   },
   "n_match": 1,
   "n_total": 1,
   "fake": false,
-  "viewer_command": "uv run python scripts/viewer.py --policy nearest --building stage4:2000000 --battery L0.5",
-  "steps": 284,
-  "coverage": 0.7241985926505082,
+  "viewer_command": "uv run python scripts/viewer.py --policy nearest --building stage4:2000000 --battery L0.125",
+  "steps": 70,
+  "coverage": 0.28674745895230647,
   "success": true
 }
