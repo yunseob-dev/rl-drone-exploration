@@ -1,0 +1,23 @@
+{
+  "commit": "b41bb7c24a851c090cb7f7ff20ee3710549e6cbc",
+  "branch": "feat/baseline-eval",
+  "dirty": false,
+  "command": "scripts/measure_headroom.py levels --family stage2 --workers 4",
+  "python": "3.12.3",
+  "versions": {
+    "numpy": "2.5.5"
+  },
+  "machine": {
+    "platform": "Linux-6.18.44-fc-v880-x86_64-with-glibc2.39",
+    "cpus": 4
+  },
+  "time_utc": "2026-12-01T02:08:45+00:00",
+  "policy": "oracle",
+  "family": "stage2",
+  "seedset": "pre",
+  "battery": "L1.5",
+  "reps": 1,
+  "sensor_radius": 6,
+  "name": "oracle_stage2_pre_L1500",
+  "workers": 4
+}
