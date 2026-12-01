@@ -168,7 +168,7 @@ def training_curve(run: str) -> Figure:
                             textcoords="offset points", fontsize="small")
     for ax in (ax_ret, ax_cov):
         ax.grid(alpha=0.3)
-        ax.legend(loc="lower right", fontsize="small")
+        ax.legend(loc="best", fontsize="small")
     fig.suptitle(f"학습 곡선 ({run}), 현재 단계 최근 {c.PROMOTE_WINDOW}판 평균")
     return fig
 
