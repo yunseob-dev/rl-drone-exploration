@@ -175,10 +175,11 @@ def _save(model, run: str, pct: int, on_checkpoint=None, state: dict | None = No
 
 def _make_env(k: int, kind: str = "cnn", **env_kwargs) -> Callable:
     def thunk():
+        sampler = StageSampler(k, levels=env_kwargs.get("stage_levels"))
         if kind == "hl":
             from .macro import HighLevelEnv
-            return HighLevelEnv(StageSampler(k), **env_kwargs)
-        return DroneExploreEnv(StageSampler(k), **env_kwargs)
+            return HighLevelEnv(sampler, **env_kwargs)
+        return DroneExploreEnv(sampler, **env_kwargs)
     return thunk
 
 
@@ -202,7 +203,7 @@ def make_model(env, seed: int = 0, **overrides) -> MaskablePPO:
 def train(run: str, *, stages=(1, 2, 3, 4), total_steps: int, seed: int = 0, n_envs: int = 4,
           vec_env: str = "dummy", on_checkpoint=None, resume: bool = False, meta_extra: dict | None = None,
           landing_bonus: float = 0.0, outage_keep: float = 0.0, init_from: str | None = None,
-          kind: str = "cnn", **model_overrides) -> None:
+          kind: str = "cnn", stage_levels: dict | None = None, **model_overrides) -> None:
     """Train `run` through `stages`; checkpoints at CHECKPOINT_PCTS, one log row per rollout.
 
     vec_env ("dummy" | "subproc"), on_checkpoint(run, pct, path) and resume are additions with defaults: the training
@@ -213,6 +214,8 @@ def train(run: str, *, stages=(1, 2, 3, 4), total_steps: int, seed: int = 0, n_e
     the new run counts its own total_steps from 0.
     kind="hl" trains the high-level policy (macro.HighLevelEnv, MLP, HL_SETTINGS); steps and episode lengths in
     the log are then decisions, not primitive moves.
+    stage_levels={stage: (low, high)} overrides that stage's battery interval for this run only (EXP-04);
+    contract.STAGES is untouched, promotion and mixing rules are unchanged.
     resume=True continues from the latest checkpoint of `run` (model, curriculum stage and window, episode count);
     rows of train.csv written after that checkpoint are dropped. The environments are reseeded with
     seed + checkpoint step, so a resumed run is reproducible but not identical to an uninterrupted one.
@@ -228,10 +231,12 @@ def train(run: str, *, stages=(1, 2, 3, 4), total_steps: int, seed: int = 0, n_e
                 settings={**(dict(HL_SETTINGS, net_arch=HL_NET_ARCH) if kind == "hl" else
                              dict(gamma=GAMMA, n_steps=N_STEPS, batch_size=BATCH_SIZE, n_epochs=N_EPOCHS,
                                   ent_coef=ENT_COEF)), **model_overrides},
-                landing_bonus=landing_bonus, outage_keep=outage_keep, init_from=init_from, **(meta_extra or {}))
+                landing_bonus=landing_bonus, outage_keep=outage_keep, init_from=init_from,
+                stage_levels={str(k): list(v) for k, v in (stage_levels or {}).items()} or None,
+                **(meta_extra or {}))
     if kind not in ("cnn", "hl"):
         raise ValueError(f"kind must be 'cnn' or 'hl', got {kind!r}")
-    env_kwargs = dict(kind=kind, landing_bonus=landing_bonus, outage_keep=outage_keep)
+    env_kwargs = dict(kind=kind, landing_bonus=landing_bonus, outage_keep=outage_keep, stage_levels=stage_levels)
     found = _latest_checkpoint(run) if resume else None
     if resume and found is None:
         raise FileNotFoundError(f"no checkpoint with a state file to resume {run} from")

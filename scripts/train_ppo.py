@@ -39,6 +39,14 @@ def git_checkpoint(run: str, pct: int, path) -> None:
     print(f"[git] push failed for {run} {pct}%: {res.stderr.strip()}", flush=True)
 
 
+def _parse_levels(specs) -> dict | None:
+    out = {}
+    for spec in specs:
+        k, lo, hi = spec.split(":")
+        out[int(k)] = (float(lo), float(hi))
+    return out or None
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--run", required=True, help="ppo_<description>_<size>")
@@ -54,10 +62,13 @@ def main():
     ap.add_argument("--outage-keep", type=float, default=0.0, help="training-only reward variant (decision 22)")
     ap.add_argument("--init-from", help="<run>:<pct>: start from that checkpoint's model, stage and window")
     ap.add_argument("--kind", choices=("cnn", "hl"), default="cnn", help="primitive CNN or high-level policy (12b)")
+    ap.add_argument("--stage-levels", nargs="+", default=[], metavar="K:LO:HI",
+                    help="override stage K's battery interval for this run only (EXP-04), e.g. 2:0.125:0.75")
     args = ap.parse_args()
     train(args.run, stages=tuple(args.stages), total_steps=args.total_steps, seed=args.seed, n_envs=args.n_envs,
           vec_env=args.vec_env, on_checkpoint=git_checkpoint if args.git_push else None, resume=args.resume,
           landing_bonus=args.landing_bonus, outage_keep=args.outage_keep, init_from=args.init_from, kind=args.kind,
+          stage_levels=_parse_levels(args.stage_levels),
           **({} if args.ent_coef is None else {"ent_coef": args.ent_coef}))
 
 
