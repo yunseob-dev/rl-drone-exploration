@@ -397,6 +397,8 @@ random_policy(seed) -> Policy                                # 마스크 안에�
 | `scene_dir(name)` | `OUTPUT_ROOT/scenes/<name>/` |
 
 - 실험 결과 파일은 `exp_dir(name)` 아래에 둔다. 실험 설계 문서의 "산출물 경로"도 이 경로다 (`outputs/exp/exp0N_…/`).
+- `outputs/` 아래는 모두 git으로 추적한다 (`00-rules.md`의 "산출물").
+- **재현 기록**: `write_run_meta(directory, **extra) -> Path`가 `directory/meta.json`을 쓴다 (`run_meta(**extra)`: `commit`, `branch`, `dirty`, `command`, `python`, `versions`, `machine`, `time_utc`와 `extra`). 쓰는 곳: `logs/<run>/`(학습, `extra`에 `train`의 인자와 seed), `exp_dir(name)`(측정), `eval/<name>/`(`evaluate`, `extra`에 지정 문자열들과 `reps`, `sensor_radius`), 장면 폴더(`extra`에 고른 규칙. `selection.json`과 따로).
 
 ## 10. 규칙 기반 탐사 (`frontier.py`, dev2) — 확정
 
@@ -471,7 +473,8 @@ load_policy(path) -> Policy                                # 결정적 정책. S
 
 - `load_policy`가 돌려주는 정책은 `policy(obs, mask, state)`에서 **넘겨받은 `mask`를** `model.predict(obs, action_masks=mask, deterministic=True)`에 넘긴다. 마스크를 무시하면 `ppo+shield`에서 막힌 행동이 나와 환경이 `ValueError`를 낸다.
 
-- 체크포인트를 `CHECKPOINT_PCTS`마다 `checkpoint_path(run, pct)`에 남긴다. 0%는 학습 전의 모델이다.
+- 체크포인트를 `CHECKPOINT_PCTS`마다 `checkpoint_path(run, pct)`에 남긴다. 0%는 학습 전의 모델이다. 남길 때마다 커밋하고 push한다 (학습 스크립트가 하거나, 세션이 한다).
+- 학습을 시작할 때 `write_run_meta(train_log_path(run).parent, run=…, stages=…, total_steps=…, seed=…, n_envs=…)`를 쓴다. 같은 커밋, 같은 seed면 같은 학습이 되도록 SB3의 `seed`와 환경의 `reset(seed=…)`을 모두 이 seed에서 만든다 (CPU 학습에서도 스레드 수에 따라 조금 달라질 수 있다는 점을 보고에 적는다).
 - 학습 기록을 `train_log_path(run)`에 `TRAIN_LOG_COLUMNS` 열로 남긴다.
 - 커리큘럼: 승급 조건은 `PROMOTE_*` 상수, 섞는 비율은 `MIX_PREV`. 흐름은 `03-flows.md`의 "커리큘럼".
   - `info["stage"]`가 현재 단계인 판만 센다. 앞 단계에서 섞여 온 판과 승급 직전에 시작한 판은 세지 않는다.

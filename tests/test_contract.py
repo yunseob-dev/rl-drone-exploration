@@ -1,6 +1,7 @@
 """The shared contract: fixture, building helper, battery, stages, seeds, record round trip, paths."""
 import csv
 import io
+import json
 
 import numpy as np
 import pytest
@@ -161,3 +162,11 @@ def test_record_names_follow_the_rule_and_never_collide():
 def test_beam_and_lintel_depths_leave_room_in_every_stage():
     for s in c.STAGES:
         assert 0 <= c.LINTEL_DEPTH < s["height"] and 1 <= c.BEAM_DEPTH < s["height"]
+
+
+def test_run_meta_records_commit_versions_and_the_run_arguments(tmp_path):
+    path = c.write_run_meta(tmp_path / "run", seed=3, stages=(1, 2))
+    meta = json.loads(path.read_text())
+    assert path.name == "meta.json" and meta["seed"] == 3 and meta["stages"] == [1, 2]
+    assert len(meta["commit"]) == 40 and meta["versions"]["numpy"] == np.__version__
+    assert {"dirty", "command", "python", "machine", "time_utc", "branch"} <= set(meta)
