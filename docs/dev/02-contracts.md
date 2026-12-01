@@ -563,6 +563,7 @@ class SelectPolicy:                         # contract.Policy
   - `"A"`: 12b와 같다 (목표에 닿았거나 목표가 더는 경계 칸이 아닐 때).
   - `"B"`: A, 또는 바로 앞 걸음에서 새 칸이 하나라도 드러났을 때. 판정은 `state.steps > 0 and (state.reveal_step == state.steps).any()`.
   - 어느 쪽을 쓸지는 `EXP-05` 0단계(`hl_first_a`, `hl_first_b`)로 정해 이 절에 적는다. 정한 규칙을 학습·평가·32칸에 똑같이 쓴다.
+  - **정함: `"B"` (2026-12-01, `EXP-05` 2.3절 기준).** 32칸 세 수준 평균 유효 탐사율 A 0.6076, B 0.6150, B − A = +0.74%p ≥ 0.5%p. B의 결정 수는 A의 약 1.7~1.9배다 (32칸 L0.25 판당 116 대 63). 기록 `outputs/exp/exp05_selection-policy-16-trial/stage0.csv`, `stage0_choice.json`.
 - **신경망 (결정 25 2.3절):** 후보 인코더 [후보 특징 13, 벡터 8] → 64 → 64 (모든 후보 같은 가중치). 문맥은 있는 후보 인코딩의 평균과 최댓값 (128). 후보 점수 [인코딩, 문맥] → 64 → 1. 가치 [문맥, 벡터] → 64 → 1. 귀환의 logit은 상수. 시험: 후보 순서를 바꾸면 logit도 같은 순서로 바뀐다.
 - **학습 (결정 25 2.4절):** 흉내 단계(`hl_first_<규칙>`으로 학습 seed 건물 2,000판, 정책은 라벨 스무딩 0.1 교차 엔트로피로 0번, 가치는 남은 보상 합 회귀, 끝난 모델 = 0% 체크포인트) → `MaskablePPO` 이어 학습 (lr 1e-4, ent_coef 0.003, n_steps 256 × 4, batch 256, epochs 5, target_kl 0.02, γ 1.0). 커리큘럼 없이 목표 단계 하나, `--stage-levels <k>:0.125:0.75`. `train(..., kind="sel")`, `train_ppo.py --kind sel`. 세부(최적화 설정, epoch 수, 이름)는 dev1이 정해 `meta.json`과 보고에 적는다.
 - **`load_policy`:** 관측 공간이 `(SEL_OBS_DIM,)`이면 `SelectPolicy`, `(HL_OBS_DIM,)`이면 `HLPolicy`, 그 밖은 기본 행동 정책. `redecide`는 체크포인트 옆 `ckpt_p<pct>.json`이나 run의 `meta.json`에서 읽는다.
