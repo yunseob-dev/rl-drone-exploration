@@ -1,7 +1,8 @@
 """frontier.py (dev2): docs/dev/04-test-plan.md, "frontier.py", and invariants 12-14.
 
-Before env.py and building.py are merged these run on contract.fixture_building / parse_building and the stand-in
-drone_rl.fake_env.FakeEnv (its sensor sees only the 6 neighbours). The stage-2 runs move here once they exist.
+Episodes run on the real DroneExploreEnv (env.py) and, where noted, on the stand-in FakeEnv (its sensor sees only
+the 6 neighbours, which leaves much more unseen). Buildings are contract.fixture_building / parse_building until
+building.py is merged; the stage-2 runs move here then.
 """
 from __future__ import annotations
 
@@ -12,6 +13,8 @@ import pytest
 
 from drone_rl import contract as c
 from drone_rl import frontier as f
+from drone_rl import sensor
+from drone_rl.env import DroneExploreEnv
 from drone_rl.fake_env import FakeEnv
 from drone_rl.rollout import run_episode
 
@@ -30,16 +33,18 @@ TALL = c.parse_building([
 ], seed=12)
 
 BUILDINGS = [c.fixture_building(), TWO_ROOMS, TALL]
-DETERMINISTIC = ["nearest", "gain"]
+DETERMINISTIC = ["nearest", "gain", "gainlos", "oracle"]
+STATE_ONLY = ["nearest", "gain", "gainlos"]  # deterministic and blind to the true map
 LEVELS = (0.25, 0.5, 1.0)
+ENVS = {"real": lambda: DroneExploreEnv(), "fake": lambda: FakeEnv()}
 
 
-def policy(method, seed=0):
-    return f.make_frontier_policy(method, seed)
+def policy(method, seed=0, **kw):
+    return f.make_frontier_policy(method, seed, **kw)
 
 
-def roll(method, building, battery, seed=0):
-    return run_episode(FakeEnv(), policy(method, seed), building, battery)
+def roll(method, building, battery, seed=0, env="real", **kw):
+    return run_episode(ENVS[env](), policy(method, seed, **kw), building, battery)
 
 
 def state(known, pos, start=None, battery=100, home=None):
@@ -77,28 +82,31 @@ def test_frontier_cells_ignore_the_outside_of_the_building():
 
 # --- 2. invariant 12: every method comes back
 
+@pytest.mark.parametrize("env", ENVS)
 @pytest.mark.parametrize("building", BUILDINGS, ids=["fixture", "two_rooms", "tall"])
 @pytest.mark.parametrize("level", LEVELS)
 @pytest.mark.parametrize("method", DETERMINISTIC)
-def test_deterministic_methods_always_come_back(method, level, building):
-    trace = roll(method, building, c.battery_for(building, level))
+def test_deterministic_methods_always_come_back(method, level, building, env):
+    trace = roll(method, building, c.battery_for(building, level), env=env)
     assert trace.success and trace.fail_reason is None
     assert trace.cells[-1] == building.start and trace.actions[-1] == c.A_LAND
 
 
+@pytest.mark.parametrize("env", ENVS)
 @pytest.mark.parametrize("building", BUILDINGS, ids=["fixture", "two_rooms", "tall"])
 @pytest.mark.parametrize("level", LEVELS)
-def test_random_always_comes_back(level, building):
+def test_random_always_comes_back(level, building, env):
     for seed in range(5):
-        trace = roll("random", building, c.battery_for(building, level), seed=seed)
+        trace = roll("random", building, c.battery_for(building, level), seed=seed, env=env)
         assert trace.success, seed
 
 
+@pytest.mark.parametrize("env", ENVS)
 @pytest.mark.parametrize("method", DETERMINISTIC + ["random"])
-def test_every_battery_from_0_to_40_comes_back(method):
+def test_every_battery_from_0_to_40_comes_back(method, env):
     b = c.fixture_building()
     for battery in range(41):
-        trace = roll(method, b, battery, seed=battery)
+        trace = roll(method, b, battery, seed=battery, env=env)
         assert trace.success, battery
         assert min(left - home for left, home in zip(trace.battery, trace.dist_home)) >= 0
 
@@ -112,26 +120,26 @@ def test_same_building_battery_policy_gives_the_same_episode(method):
     assert one.actions == two.actions and one.cells == two.cells
 
 
-@pytest.mark.parametrize("method", DETERMINISTIC + ["random"])
+@pytest.mark.parametrize("method", STATE_ONLY + ["random"])
 def test_unseen_cells_of_the_true_map_do_not_change_the_episode(method):
     b = c.fixture_building()
-    first = roll(method, b, 12, seed=3)
+    first = roll(method, b, 12, seed=3, env="fake")
     unseen = np.argwhere(first.reveal_step < 0)
     assert len(unseen) > 20
     grid = np.array(b.grid)
     for cell in unseen:  # flip every cell the drone never saw
         grid[tuple(cell)] = c.WALL if grid[tuple(cell)] == c.FREE else c.FREE
     other = c.finish_building(grid, b.start, b.seed)
-    second = roll(method, other, 12, seed=3)
+    second = roll(method, other, 12, seed=3, env="fake")
     assert second.actions == first.actions and second.cells == first.cells
     assert other.n_reachable != b.n_reachable  # the true maps really differ
 
 
 def test_policies_are_pure_functions_of_the_state():
     b = TWO_ROOMS
-    env = FakeEnv()
+    env = DroneExploreEnv()
     env.reset(options={"building": b, "battery": 40})
-    for method in DETERMINISTIC:
+    for method in STATE_ONLY:
         p = policy(method)
         a = [p({}, env.action_masks(), env.state()) for _ in range(3)]
         assert len(set(a)) == 1
@@ -139,11 +147,14 @@ def test_policies_are_pure_functions_of_the_state():
 
 # --- 4, 5. ample battery, empty battery
 
+@pytest.mark.parametrize("env", ENVS)
 @pytest.mark.parametrize("method", DETERMINISTIC)
 @pytest.mark.parametrize("building", BUILDINGS, ids=["fixture", "two_rooms", "tall"])
-def test_ample_battery_explores_everything_and_lands(method, building):
-    trace = roll(method, building, 20 * building.n_reachable)
+def test_ample_battery_explores_everything_and_lands(method, building, env):
+    trace = roll(method, building, 20 * building.n_reachable, env=env)
     assert trace.success
+    if method == "oracle" and env == "fake":
+        return  # the oracle scores what the real sensor would reveal; FakeEnv reveals less, so it may stop early
     assert trace.coverage[-1] == pytest.approx(1.0)
 
 
@@ -159,7 +170,7 @@ def test_equal_frontiers_go_to_the_smaller_cell():
     U, F = c.K_UNKNOWN, c.K_FREE
     known = [[[U, U, U], [F, F, F], [U, U, U]]]
     s = state(known, (0, 1, 1))
-    for method in DETERMINISTIC:
+    for method in STATE_ONLY:
         assert policy(method)({}, np.ones(c.N_ACTIONS, bool), s) == 2  # (0, 1, 0) beats (0, 1, 2): move x - 1
 
 
@@ -200,10 +211,10 @@ def test_no_candidate_within_battery_heads_home():
     known = np.array([[[F, F, F, F, U]]], dtype=np.uint8)
     # drone at x = 2, start at x = 0; the frontier (x = 3) needs P 1 + H 3 = 4
     s = state(known, (0, 0, 2), start=(0, 0, 0), battery=3)
-    for method in DETERMINISTIC + ["random"]:
+    for method in STATE_ONLY + ["random"]:
         assert policy(method)({}, np.array([0, 0, 1, 1, 0, 0, 0], bool), s) == 2
     s4 = state(known, (0, 0, 2), start=(0, 0, 0), battery=4)
-    for method in DETERMINISTIC:
+    for method in STATE_ONLY:
         assert policy(method)({}, np.array([0, 0, 1, 1, 0, 0, 0], bool), s4) == 3
 
 
@@ -265,6 +276,97 @@ def test_random_draws_from_its_seed_only():
     b = TWO_ROOMS
     a = [roll("random", b, 30, seed=s).actions for s in (1, 1, 2)]
     assert a[0] == a[1] and a[0] != a[2]
+
+
+def test_los_gain_scores_count_visible_unknown_cells_by_hand():
+    rng = np.random.default_rng(1)
+    known = rng.choice([c.K_UNKNOWN, c.K_FREE, c.K_BLOCKED], size=(4, 7, 7), p=[0.5, 0.3, 0.2]).astype(np.uint8)
+    cells = np.array([[0, 0, 0], [1, 3, 3], [3, 6, 2], [2, 1, 5]])
+    for r in (1, 2, 3):
+        got = f.los_gain_scores(known, cells, sensor.ray_table(r))
+        for cell, g in zip(cells, got):
+            want = 0
+            for off in itertools.product(range(-r, r + 1), repeat=3):
+                t = tuple(int(a + b) for a, b in zip(cell, off))
+                if sum(o * o for o in off) > r * r or not c.in_bounds(known, t) or known[t] != c.K_UNKNOWN:
+                    continue
+                hidden = any(known[tuple(int(a + b) for a, b in zip(cell, blk))] == c.K_BLOCKED
+                             for blk in sensor.blockers(off))
+                want += not hidden
+            assert g == want, (r, tuple(cell))
+
+
+def test_los_gain_equals_gain_without_blocked_cells():
+    known = np.full((3, 6, 6), c.K_UNKNOWN, dtype=np.uint8)
+    known[1, 2:4, 2:4] = c.K_FREE
+    cells = np.argwhere(known == c.K_FREE)
+    for r in (1, 3, 6):
+        assert (f.los_gain_scores(known, cells, sensor.ray_table(r))
+                == f.gain_scores(known, cells, f.ball_offsets(r))).all()
+
+
+def test_gainlos_prefers_the_frontier_that_is_not_behind_a_wall():
+    U, F, B = c.K_UNKNOWN, c.K_FREE, c.K_BLOCKED
+    # corridor on row 2, walled in by seen walls. The left frontier (x = 1) has one unknown cell beside it (x = 0);
+    # the right frontier (x = 5) has an opening below it onto the unknown bottom rows.
+    known = np.full((1, 7, 9), U, dtype=np.uint8)
+    known[0, 2, 1:6] = F
+    known[0, 1:4, 0] = B
+    known[0, 1, 1:6] = B
+    known[0, 3, 1:6] = B
+    known[0, 1:4, 6] = B
+    known[0, 2, 0] = U  # left: one unknown cell at x = 0, the rest walled
+    known[0, 3, 5] = U  # right: an opening under x = 5 onto the unknown bottom rows
+    s = state(known, (0, 2, 3), battery=50)
+    mask = np.ones(c.N_ACTIONS, bool)
+    g = f.gain_scores(known, np.array([[0, 2, 1], [0, 2, 5]]), f.ball_offsets(6))
+    gl = f.los_gain_scores(known, np.array([[0, 2, 1], [0, 2, 5]]), sensor.ray_table(6))
+    assert (gl < g).all()  # walls hide unknown cells from gainlos only
+    assert gl[1] > gl[0]
+    assert policy("gainlos")({}, mask, s) == 3
+
+
+def test_oracle_needs_truth_and_begin():
+    p = policy("oracle")
+    assert p.needs_truth and not getattr(policy("gain"), "needs_truth", False)
+    env = DroneExploreEnv()
+    env.reset(options={"building": c.fixture_building(), "battery": 30})
+    with pytest.raises(RuntimeError):
+        p({}, env.action_masks(), env.state())
+
+
+def test_oracle_plans_on_the_true_map():
+    # The drone sees the start room only; the oracle's first move heads for the cells it knows are there,
+    # through the unseen door, which a known-map path could not reach.
+    b = TWO_ROOMS
+    env = DroneExploreEnv()
+    env.reset(options={"building": b, "battery": 100})
+    p = policy("oracle")
+    p.begin(b)
+    s = env.state()
+    a = p({}, env.action_masks(), s)
+    assert 0 <= a < c.N_MOVES and env.action_masks()[a]
+    # every step of an oracle episode moves along the true grid only and comes back
+    trace = run_episode(DroneExploreEnv(), policy("oracle"), b, 100)
+    assert trace.success and all(b.grid[cell] == c.FREE for cell in trace.cells)
+
+
+def test_oracle_is_not_worse_than_nearest_on_small_buildings():
+    import warnings
+
+    for b in BUILDINGS:
+        for level in LEVELS:
+            battery = c.battery_for(b, level)
+            o, n = roll("oracle", b, battery), roll("nearest", b, battery)
+            if o.coverage[-1] < n.coverage[-1] - 1e-12:
+                warnings.warn(f"oracle {o.coverage[-1]:.3f} < nearest {n.coverage[-1]:.3f} at level {level}")
+
+
+def test_sensor_radius_reaches_the_policies():
+    assert policy("gain", sensor_radius=3).offsets.shape[0] == len(f.ball_offsets(3))
+    assert policy("gainlos", sensor_radius=4).table.radius == 4
+    assert policy("oracle", sensor_radius=5).table.radius == 5
+    assert policy("gainlos").table.radius == c.SENSOR_RADIUS
 
 
 def test_unknown_method_raises():

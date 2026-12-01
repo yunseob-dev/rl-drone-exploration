@@ -1,0 +1,40 @@
+{
+  "commit": "9850cf5c139978d4c227279935b1e5a92c8b574c",
+  "branch": "feat/viz",
+  "dirty": false,
+  "command": "scripts/scene_check.py",
+  "python": "3.12.3",
+  "versions": {
+    "numpy": "2.5.5",
+    "gymnasium": "1.4.0",
+    "matplotlib": "3.11.2"
+  },
+  "machine": {
+    "platform": "Linux-6.18.44-fc-v880-x86_64-with-glibc2.39",
+    "cpus": 4
+  },
+  "time_utc": "2026-12-01T00:43:18+00:00",
+  "purpose": "dev3 check pictures (not a scene)",
+  "building": "fixture",
+  "env": "DroneExploreEnv",
+  "battery": "L1.0",
+  "big_building": "stage4:100",
+  "big_battery": "L0.5",
+  "policies": [
+    "nearest",
+    "random:1"
+  ],
+  "graph_levels": [
+    0.5,
+    1.0,
+    1.5
+  ],
+  "graph_methods": [
+    "random",
+    "nearest",
+    "gain"
+  ],
+  "fake": [
+    "g2_fake.png (hand-made verdict)"
+  ]
+}

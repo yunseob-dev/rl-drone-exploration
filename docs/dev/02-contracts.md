@@ -30,11 +30,11 @@
 | `VIEW` | 21 | 확정 | 지도 조각의 수평 크기. 드론이 가운데(10, 10) |
 | `VEC_DIM` | 8 | 확정 | 벡터 관측의 길이 |
 | `SIZE_MAX` | 32 | 초안 | 가장 큰 건물의 한 변. 정규화에 쓴다 |
-| `HEIGHT_MAX` | 6 | 초안 (`EXP-01`에서 6 또는 8로 확정) | 가장 높은 건물의 높이. 관측의 층 수를 정한다 |
+| `HEIGHT_MAX` | 6 | **확정** (`EXP-01`, [[17.keep-3d-definition-after-exp01]]) | 가장 높은 건물의 높이. 관측의 층 수를 정한다 |
 | `MAP_CHANNELS` | `3 × HEIGHT_MAX` | — | 지도 조각의 채널 수 |
 | `SENSOR_RADIUS` | 6 | 초안 (`EXP-02`에서 확정) | 센서 반경 (유클리드, 칸) |
-| `LINTEL_DEPTH` | 2 | 초안 (`EXP-01`에서 확정) | 문 위 벽이 천장에서 내려오는 칸 수. 0이면 문 위 벽이 없다 |
-| `BEAM_DEPTH` | 2 | 초안 (`EXP-01`에서 확정) | 보가 천장에서 내려오는 칸 수. 선반은 그 아래 층을 막는다 (6절) |
+| `LINTEL_DEPTH` | 2 | **확정** (`EXP-01`) | 문 위 벽이 천장에서 내려오는 칸 수. 0이면 문 위 벽이 없다 |
+| `BEAM_DEPTH` | 2 | **확정** (`EXP-01`) | 보가 천장에서 내려오는 칸 수. 선반은 그 아래 층을 막는다 (6절) |
 | `BATTERY_NORM` | 256.0 | 초안 (`EXP-02` 뒤 확정) | 배터리와 귀환 거리를 나누는 값 |
 | `C_BATTERY` | 0.5 | **임시값** (`EXP-02`에서 잰다) | 기준 배터리 = `C_BATTERY` × 갈 수 있는 바닥 칸 수 |
 | `R_REVEAL` | 10.0 | 초안 | 탐사 보상의 크기. 한 판의 합이 `R_REVEAL` × 탐사율 |
@@ -132,7 +132,7 @@ class EpisodeRecord:      # 평가 기록 CSV의 한 줄
     floor_cells: int
     home_dist_end: int        # 판이 끝났을 때의 귀환 거리
     returning_at_end: bool | None   # 실패한 판만: dist_home[-1] < dist_home[max(0, len - 6)]. 성공한 판은 None
-    neg_margin_step: int | None     # 귀환 여유(배터리 − 귀환 거리)가 처음 음수가 된 걸음. 없으면 None
+    neg_margin_step: int | None     # 귀환 여유(배터리 − 귀환 거리)가 처음 음수가 된 걸음. 없으면 None. 귀환 거리는 환경의 dist_home(본 지도)이라, 실제 지도로 귀환을 판단하는 oracle은 돌아와도 None이 아닐 수 있다
     mean_z: float             # 머문 높이의 평균. 출발 칸을 포함한 trace.cells 전체의 z 평균
     decide_ms: float
     actions: list[int]        # CSV에는 JSON 문자열로. 장면은 이것을 다시 굴려 만든다
@@ -211,7 +211,7 @@ class EpisodeRecord:      # 평가 기록 CSV의 한 줄
 - 이 규칙에서 **보이는 빈칸은 반드시 드론 칸과 실제 지도의 빈칸을 거쳐 6방향으로 이어져 있다.** 그래서 드러난 빈칸은 모두 갈 수 있는 빈칸이고, 탐사율이 1을 넘지 않는다. 시험으로 확인한다 (`04-test-plan.md`). 본 칸만 거쳐서 이어지는 것은 아니다 (4절의 −1 덩어리).
 - 인접한 6칸은 늘 보인다. 그래서 이동 마스크는 드론이 본 지도만으로 계산한 것과 같다.
 
-## 6. 건물 생성기 (`building.py`, `mapgen.py`, dev1) — 순서는 확정, 숫자는 초안
+## 6. 건물 생성기 (`building.py`, `mapgen.py`, dev1) — 확정 (`EXP-01` 뒤, 2026-12-01)
 
 ```python
 mapgen.generate_with_doors(size, seed, **plan_args) -> tuple[Instance, np.ndarray]   # (평면, 문 칸 (H, W) bool)
@@ -239,15 +239,16 @@ building.stage_building(k, seed) -> Building
    - **늘이기**: 뽑은 칸에서 시작해 음의 쪽(x − 1 또는 y − 1)부터 양쪽을 번갈아 한 칸씩 늘인다. 다음 칸이 건물 밖이거나, 평면의 벽이거나, 이미 놓인 막대의 발자국이거나, 후보 칸이 아니면 그쪽은 멈춘다. 한쪽이 멈추면 다른 쪽만 늘인다. 길이가 `size // 2`가 되거나 양쪽이 다 멈추면 끝난다.
    - **놓지 않는 막대**: 3칸보다 짧은 것, 기둥 하나를 통째로 막는 것, 갈 수 있는 빈 공간을 가르는 것. "가른다"는 놓은 뒤 출발점에서 갈 수 있는 빈칸 수가 (놓기 전 수 − 막대가 새로 막은 칸 수)보다 작아지는 것이다. 문 칸과 문 옆 칸은 후보가 아니므로 막대가 지나지 않는다. 그래서 가구가 문을 막지 않는다 ([[12.furniture-door-clearance]]).
    - **목표**: 발자국(막대가 차지한 `(y, x)` 수, 겹치지 않는다)이 `round(furniture_density × 가구를 놓기 전의 floor_cells)`에 닿을 때까지 놓는다. 막대 뽑기는 목표의 50배까지 시도하고, 상한에 닿으면 그때까지 놓인 것으로 넘어간다.
+   - **구현에서 정한 세부** (dev1, 2026-12-01 확인): 뽑은 자리가 이미 놓인 막대의 발자국이면 자리·방향·종류를 다 뽑은 뒤 그 막대를 버린다 (시도 1회로 센다). "출발점에서 갈 수 있는"은 평면(2D)에서 출발점과 이어진 칸이다 (문 위 벽은 위층만 막으므로 z = 0의 3D 연결과 같다). "가구를 놓기 전의 floor_cells"는 평면 + 문 위 벽 격자(가구 없음)에서 센다. "기둥을 통째로 막는 것"은 놓은 뒤 막대 칸의 기둥이 모두 벽이 되는지로 검사한다.
 5. **출발점**: `(y, x)`는 평면의 시작 칸, `z = 0`이다. 4번의 후보 칸 계산에 쓰므로 4번보다 먼저 정해 둔다. 출발점이 문 칸 위에 놓이는 평면도 있다. 이때 출발점 기둥 위의 문 위 벽은 가구가 아니다.
 6. `finish_building`으로 마무리한다. 갈 수 있는 빈칸이 50개보다 적으면 가구만 지우고 다시 뽑는다. 가구 난수는 이어서 쓴다(새로 만들지 않는다). 처음 한 번에 더해 다시 뽑기를 20번까지 하고, 그래도 안 되면 `RuntimeError`.
 
 - 가구를 뽑는 난수는 평면의 난수와 따로 둔다 (`np.random.default_rng([seed, 7])`). **평면은 높이와 가구에 따라 달라지지 않는다.**
-- 같은 `(size, seed, height, 인자)`면 항상 같은 건물이다. `params`에 모든 인자와 생성기 이름 `"generator": "floor-v1"`을 적는다. 평면 생성기의 이름(`mapgen`의 `"rdiv-v1"`)은 `params["plan_generator"]`에 따로 적는다.
+- 같은 `(size, seed, height, 인자)`면 항상 같은 건물이다. `params`에 모든 인자와 생성기 이름 `"generator": "floor-v1"`을 적는다. 평면 생성기의 이름(`mapgen`의 `"rdiv-v1"`)은 `params["plan_generator"]`에 따로 적는다. 들어가는 키: `size`, `height`, `furniture_density`, `mix`, `lintel_depth`, `beam_depth`, 평면 인자(`doors_per_wall`, `min_room`, `door_width`, `obstacle_density`, `min_start_goal_dist`), `generator`, `plan_generator`, `n_reachable`, `floor_cells`.
 - 3·4단계의 seed s 건물은 같은 건물이다 (7절).
 - **`EXP-01`에서 인자를 확정한 뒤에는 생성기를 고치지 않는다.** 평가 건물의 해시를 시험으로 고정한다.
 
-## 7. 단계 (`contract.STAGES`) — 이름과 번호는 확정, 숫자는 초안
+## 7. 단계 (`contract.STAGES`) — 이름, 번호, 건물 인자는 확정. 배터리 구간(`levels`)은 초안
 
 원소는 `{"stage", "name", "size", "height", "gen", "levels"}`다. `levels`는 배터리 수준을 뽑는 구간 `(낮은 값, 높은 값)`이다.
 
@@ -469,12 +470,13 @@ sign_test_p(n_pos, n_neg) -> float      # 양쪽 꼬리 정확 이항 검정
 
 ```python
 class SmallCNN(BaseFeaturesExtractor): ...                 # map (MAP_CHANNELS, 21, 21) + vec (8,) -> 128
-train(run, *, stages=(1, 2, 3, 4), total_steps, seed=0, n_envs=4) -> None
+train(run, *, stages=(1, 2, 3, 4), total_steps, seed=0, n_envs=4, vec_env="dummy", on_checkpoint=None, **model_overrides) -> None
 load_policy(path) -> Policy                                # 결정적 정책. SB3 import는 이 파일 안에서만
 ```
 
 - `load_policy`가 돌려주는 정책은 `policy(obs, mask, state)`에서 **넘겨받은 `mask`를** `model.predict(obs, action_masks=mask, deterministic=True)`에 넘긴다. 마스크를 무시하면 `ppo+shield`에서 막힌 행동이 나와 환경이 `ValueError`를 낸다.
 
+- `vec_env`는 `"dummy"` | `"subproc"`, `on_checkpoint(run, pct, path)`는 체크포인트를 남길 때마다 불린다 (`scripts/train_ppo.py --git-push`가 커밋·push에 쓴다), `model_overrides`는 시험용 PPO 설정(`n_steps` 등)이다.
 - 체크포인트를 `CHECKPOINT_PCTS`마다 `checkpoint_path(run, pct)`에 남긴다. 0%는 학습 전의 모델이다. 남길 때마다 커밋하고 push한다 (학습 스크립트가 하거나, 세션이 한다).
 - 학습을 시작할 때 `write_run_meta(train_log_path(run).parent, run=…, stages=…, total_steps=…, seed=…, n_envs=…)`를 쓴다. 같은 커밋, 같은 seed면 같은 학습이 되도록 SB3의 `seed`와 환경의 `reset(seed=…)`을 모두 이 seed에서 만든다 (CPU 학습에서도 스레드 수에 따라 조금 달라질 수 있다는 점을 보고에 적는다).
 - 학습 기록을 `train_log_path(run)`에 `TRAIN_LOG_COLUMNS` 열로 남긴다.
@@ -500,7 +502,7 @@ plots.paired_bars(verdict) -> Figure                 # paired_verdict의 결과 
 plots.training_curve(run) -> Figure
 plots.margin_hist(records_by_label) -> Figure        # dict[str, list[EpisodeRecord]]
 plots.height_hist(traces_by_label) -> Figure         # dict[str, list[EpisodeTrace]]
-viewer.build_payload(trace) -> dict              # 3D 화면이 읽는 JSON
+viewer.build_payload(trace, *, title=None) -> dict   # 3D 화면이 읽는 JSON
 ```
 
 - 입력은 `EpisodeTrace`다. 평가 기록에서 장면을 만들 때는 장면 스크립트가 `rollout.replay(env, building, rec.battery0, rec.actions, expect=rec)`로 판을 다시 굴려 `EpisodeTrace`를 얻는다.
