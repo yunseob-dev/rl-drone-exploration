@@ -37,9 +37,18 @@ def _is_frontier(known: np.ndarray, cell) -> bool:
 
 
 class MacroController:
-    """Turns one high-level action into primitive actions (section 12b, "매크로 규칙")."""
+    """Turns one high-level action into primitive actions (section 12b, "매크로 규칙"; 12c adds two arguments).
 
-    def __init__(self):
+    n_cand: the return action's number (CAND_K for 12b, SEL_K for 12c). redecide "A" is the 12b rule (target
+    reached or no longer a frontier cell); "B" also re-decides when the last move revealed any cell
+    (state.steps > 0 and (state.reveal_step == state.steps).any()). The defaults behave exactly as 12b.
+    """
+
+    def __init__(self, *, n_cand: int = c.CAND_K, redecide: str = "A"):
+        if redecide not in c.SEL_REDECIDE:
+            raise ValueError(f"redecide must be one of {c.SEL_REDECIDE}, got {redecide!r}")
+        self.n_cand = int(n_cand)
+        self.redecide = redecide
         self.reset()
 
     def reset(self) -> None:
@@ -53,11 +62,13 @@ class MacroController:
             return False  # a return is never reconsidered
         if state.battery == 0:
             return True  # on the start cell with an empty battery only landing is legal (A_RETURN lands)
-        return state.pos == self.target or not _is_frontier(state.known, self.target)
+        if state.pos == self.target or not _is_frontier(state.known, self.target):
+            return True
+        return self.redecide == "B" and state.steps > 0 and bool((state.reveal_step == state.steps).any())
 
     def start(self, hl_action: int, cand) -> None:
         a = int(hl_action)
-        if a == c.A_RETURN:
+        if a == self.n_cand:
             self.mode, self.target = "return", None
         elif 0 <= a < len(cand.cells):
             self.mode, self.target = "cand", tuple(int(v) for v in cand.cells[a])
