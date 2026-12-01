@@ -96,9 +96,10 @@ SEED_SETS = {"eval": EVAL_SEEDS, "val": VAL_SEEDS, "hyp": HYP_SEEDS, "hypx": HYP
 
 FAIL_BATTERY_OUT = "battery_out"
 METHODS = ("random", "nearest", "gain", "gainlos", "oracle", "ppo", "ppo+shield", "oracle_cand8", "oracle_cand16",
-           "hl_first_a", "hl_first_b")
+           "hl_first_a", "hl_first_b", "pred_feat", "pred_patch")
 # "ppo" = the learned policy (high-level 12b or selection-only 12c, told apart by the observation shape).
-# "oracle_cand<K>": EXP-04 diagnostic. "hl_first_<a|b>": EXP-05, always selection slot 0 with re-decision rule A / B
+# "oracle_cand<K>": EXP-04 diagnostic. "hl_first_<a|b>": EXP-05, always selection slot 0 with re-decision rule A / B.
+# "pred_feat" / "pred_patch": EXP-06 diagnostic, highest predicted gain / P among the 12c candidates
 
 
 @dataclass(frozen=True, eq=False)
