@@ -597,3 +597,81 @@ def test_oracle_cand16_can_pick_candidates_beyond_slot_8():
             slots.append(cells.index(target))
     assert max(slots) >= c.CAND_K  # the case that used to land at once
     check_choices(b, p.log)
+
+
+# --- Selection-only policy pieces (02-contracts.md, section 12c)
+
+def test_sel_mask_opens_candidates_or_return_only():
+    U, F, B = c.K_UNKNOWN, c.K_FREE, c.K_BLOCKED
+    known = np.array([[[F, F, F, F, U]]], dtype=np.uint8)
+    some = f.candidates(state(known, (0, 0, 2), start=(0, 0, 0), battery=4), k=c.SEL_K, shield=True)
+    assert len(some.cells) == 1
+    m = f.sel_mask(some)
+    assert m.shape == (c.SEL_N_ACTIONS,) and m.tolist() == [True] + [False] * (c.SEL_K - 1) + [False]
+    none = f.candidates(state(known, (0, 0, 2), start=(0, 0, 0), battery=3), k=c.SEL_K, shield=True)
+    assert len(none.cells) == 0  # P + H = 4 > 3: shielded away
+    assert f.sel_mask(none).tolist() == [False] * c.SEL_K + [True]
+
+
+def test_sel_features_by_hand():
+    U, F, B = c.K_UNKNOWN, c.K_FREE, c.K_BLOCKED
+    known = np.full((2, 5, 9), B, dtype=np.uint8)
+    known[0, 2, 1:6] = F
+    known[0, 2, 0] = U
+    known[:, :, 6:] = U
+    s = state(known, (0, 2, 3), start=(0, 2, 3), battery=40)
+    cand = f.candidates(s, k=c.SEL_K, shield=True)
+    n = len(cand.cells)
+    assert n == 2
+    rows = f.sel_features(cand, s).reshape(c.SEL_K, c.SEL_FEATS)
+    assert f.sel_features(cand, s).dtype == np.float32 and (rows[n:] == 0).all()
+    base = f.hl_features(cand, s).reshape(c.CAND_K, c.CAND_FEATS)
+    assert rows[:n, :c.CAND_FEATS] == pytest.approx(base[:n])  # the 12b ten unchanged
+    ratios = [cand.los_gain[i] / cand.p[i] for i in range(n)]
+    for i in range(n):
+        p, h = cand.p[i], cand.h[i]
+        assert rows[i, 10:] == pytest.approx(np.array([p / 40, (p + h) / 40, ratios[i] / max(ratios)], np.float32))
+    assert rows[0, 12] == pytest.approx(1.0)
+    assert c.SEL_OBS_DIM == c.SEL_K * c.SEL_FEATS + c.VEC_DIM
+
+
+class SelRecording(f.HLFirst):
+    def __init__(self, redecide):
+        super().__init__(redecide)
+        self.log = []
+
+    def __call__(self, obs, mask, state):
+        deciding = state.steps == 0 or self.needs_decision(state)
+        a = super().__call__(obs, mask, state)
+        if deciding:
+            cand = f.candidates(state, k=c.SEL_K, shield=True)
+            self.log.append((state.steps, cand, self.macro.target if self.macro.mode == "cand" else None))
+        return a
+
+
+@pytest.mark.parametrize("building", BUILDINGS, ids=["fixture", "two_rooms", "tall"])
+@pytest.mark.parametrize("level", LEVELS)
+@pytest.mark.parametrize("rule", ["A", "B"])
+def test_hl_first_comes_back_and_always_takes_slot_0(building, level, rule):
+    p = SelRecording(rule)
+    trace = run_episode(DroneExploreEnv(), p, building, c.battery_for(building, level))
+    assert trace.success
+    for steps, cand, target in p.log:
+        if len(cand.cells):
+            assert target == tuple(int(v) for v in cand.cells[0])
+        else:
+            assert target is None
+
+
+def test_hl_first_rule_b_redecides_after_reveals_and_keeps_no_state():
+    b = TWO_ROOMS
+    batt = c.battery_for(b, 1.0)
+    a, bb = f.make_frontier_policy("hl_first_a"), f.make_frontier_policy("hl_first_b")
+    ta = run_episode(DroneExploreEnv(), a, b, batt)
+    na = a.decisions
+    tb = run_episode(DroneExploreEnv(), bb, b, batt)
+    assert bb.decisions > na >= 1 and ta.success and tb.success
+    again = run_episode(DroneExploreEnv(), bb, b, batt)  # the same instance, a second episode
+    assert again.actions == tb.actions
+    with pytest.raises(ValueError):
+        f.HLFirst("C")
