@@ -1,0 +1,56 @@
+{
+  "rule": "ppo:ppo_curr_16:100 battery_out episodes in stage2 val L0.5, smallest seed first, 2; gainlos on the same building",
+  "chosen": {
+    "policy": "ppo:ppo_curr_16:100",
+    "rule": "gainlos",
+    "battery": "L0.5",
+    "episodes": [
+      {
+        "building": "stage2:2000000",
+        "battery0": 74,
+        "policy": {
+          "steps": 74,
+          "coverage": 0.41231126596980255,
+          "success": false,
+          "returning_at_end": false,
+          "home_dist_end": 4
+        },
+        "rule": {
+          "steps": 70,
+          "coverage": 0.9709639953542393,
+          "success": true,
+          "battery_left": 4
+        },
+        "replayed_steps": {
+          "rule gainlos": 70,
+          "step-by-step ppo:ppo_curr_16:100": 74
+        }
+      },
+      {
+        "building": "stage2:2000002",
+        "battery0": 74,
+        "policy": {
+          "steps": 74,
+          "coverage": 0.5017543859649123,
+          "success": false,
+          "returning_at_end": true,
+          "home_dist_end": 2
+        },
+        "rule": {
+          "steps": 74,
+          "coverage": 0.9567251461988304,
+          "success": true,
+          "battery_left": 0
+        },
+        "replayed_steps": {
+          "rule gainlos": 74,
+          "step-by-step ppo:ppo_curr_16:100": 74
+        }
+      }
+    ]
+  },
+  "n_match": 31,
+  "n_total": 50,
+  "fake": false,
+  "n_match_means": "battery_out episodes of the policy"
+}
