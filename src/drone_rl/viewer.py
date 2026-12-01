@@ -1,0 +1,108 @@
+"""A local 3D viewer of one episode. Owned by drone-dev3.
+
+Contract: docs/dev/02-contracts.md, section 13. build_payload(trace) is the JSON the page (viewer_page.html)
+reads; page_html makes one self-contained HTML file (plotly.js inlined, so it works offline); serve opens it on
+127.0.0.1 only. plotly is imported only in this module.
+
+On the page: revealed blocked cells are opaque cubes, true blocked cells not yet revealed are faint grey and
+translucent, free cells are not drawn. The drone, its path and the start are drawn. A step slider, a play
+button, a level cut and rotation by mouse.
+"""
+from __future__ import annotations
+
+import json
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from . import contract as c
+
+PAGE = Path(__file__).with_name("viewer_page.html")
+HOST = "127.0.0.1"  # the viewer never listens on other addresses
+
+
+def build_payload(trace: c.EpisodeTrace, *, title: str | None = None) -> dict:
+    """Everything the page draws, as JSON-ready Python values.
+
+    Keys: title, size, height, start, grid (D x H x W of FREE/WALL), reveal_step (D x H x W, -1 = never
+    revealed), cells (one [z, y, x] per step, steps + 1), battery, battery0, coverage, dist_home, steps,
+    actions, success, fail_reason, n_reachable.
+    """
+    b = trace.building
+    steps = len(trace.cells) - 1
+    return {
+        "title": title if title is not None else f"seed {b.seed}  {b.size}x{b.size}x{b.height}  B{trace.battery0}",
+        "size": int(b.size),
+        "height": int(b.height),
+        "start": [int(v) for v in b.start],
+        "grid": b.grid.astype(int).tolist(),
+        "reveal_step": trace.reveal_step.astype(int).tolist(),
+        "cells": [[int(v) for v in cell] for cell in trace.cells],
+        "battery": [int(v) for v in trace.battery],
+        "battery0": int(trace.battery0),
+        "coverage": [float(v) for v in trace.coverage],
+        "dist_home": [int(v) for v in trace.dist_home],
+        "steps": steps,
+        "actions": [int(a) for a in trace.actions],
+        "success": bool(trace.success),
+        "fail_reason": trace.fail_reason,
+        "n_reachable": int(b.n_reachable),
+    }
+
+
+def _plotly_js() -> str:
+    from plotly.offline import get_plotlyjs  # plotly only here
+
+    return get_plotlyjs()
+
+
+def page_html(payload: dict) -> str:
+    """The viewer page with plotly.js and the payload inlined."""
+    data = json.dumps(payload, separators=(",", ":")).replace("</", "<\\/")
+    title = str(payload.get("title", "")).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    html = PAGE.read_text(encoding="utf-8")
+    html = html.replace("__TITLE__", title).replace("__PAYLOAD__", data)
+    return html.replace("/*PLOTLY_JS*/", _plotly_js().replace("</script", "<\\/script"))
+
+
+def write_html(trace: c.EpisodeTrace, path, *, title: str | None = None) -> Path:
+    """Write the self-contained viewer page of one episode."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(page_html(build_payload(trace, title=title)), encoding="utf-8")
+    return path
+
+
+def make_server(html: str, port: int = 0) -> ThreadingHTTPServer:
+    """An HTTP server on 127.0.0.1 that answers every GET with `html`. port 0 picks a free port."""
+    body = html.encode("utf-8")
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    return ThreadingHTTPServer((HOST, port), Handler)
+
+
+def serve(html: str, port: int = 0, *, block: bool = True) -> ThreadingHTTPServer:
+    """Serve the page on http://127.0.0.1:<port>/. With block=False it runs in a daemon thread."""
+    server = make_server(html, port)
+    url = f"http://{HOST}:{server.server_address[1]}/"
+    print(f"viewer: {url}  (Ctrl+C to stop)", flush=True)
+    if block:
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            server.server_close()
+    else:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
