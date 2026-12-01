@@ -26,7 +26,6 @@ def mc(monkeypatch, tmp_path):
     monkeypatch.setattr(c, "OUTPUT_ROOT", tmp_path)
     monkeypatch.setattr(ev, "_stage_building", fake_stage_building)
     monkeypatch.setitem(c.SEED_SETS, "pre", SEEDS)
-    monkeypatch.setattr(c, "METHODS", tuple(c.METHODS) + ("oracle_cand8", "oracle_cand16"))
     monkeypatch.setattr(c, "run_meta", lambda **extra: {"commit": "abc1234", "dirty": False, **extra})
     monkeypatch.syspath_prepend(str(repo_root() / "scripts"))
     for name in ("measure_ceiling", "measure_headroom"):
