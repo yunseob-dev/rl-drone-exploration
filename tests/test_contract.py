@@ -170,3 +170,17 @@ def test_run_meta_records_commit_versions_and_the_run_arguments(tmp_path):
     assert path.name == "meta.json" and meta["seed"] == 3 and meta["stages"] == [1, 2]
     assert len(meta["commit"]) == 40 and meta["versions"]["numpy"] == np.__version__
     assert {"dirty", "command", "python", "machine", "time_utc", "branch"} <= set(meta)
+
+
+def test_run_meta_ignores_changes_under_outputs(tmp_path, monkeypatch):
+    calls = []
+    real = c._git
+
+    def spy(*args):
+        calls.append(args)
+        return real(*args)
+
+    monkeypatch.setattr(c, "_git", spy)
+    c.run_meta()
+    status = [a for a in calls if a[0] == "status"][0]
+    assert ":(exclude)outputs" in status

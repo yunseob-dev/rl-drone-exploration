@@ -401,7 +401,7 @@ random_policy(seed) -> Policy                                # 마스크 안에�
 
 - 실험 결과 파일은 `exp_dir(name)` 아래에 둔다. 실험 설계 문서의 "산출물 경로"도 이 경로다 (`outputs/exp/exp0N_…/`).
 - `outputs/` 아래는 모두 git으로 추적한다 (`00-rules.md`의 "산출물").
-- **재현 기록**: `write_run_meta(directory, **extra) -> Path`가 `directory/meta.json`을 쓴다 (`run_meta(**extra)`: `commit`, `branch`, `dirty`, `command`, `python`, `versions`, `machine`, `time_utc`와 `extra`). 쓰는 곳: `logs/<run>/`(학습, `extra`에 `train`의 인자와 seed), `exp_dir(name)`(측정), `eval/<name>/`(`evaluate`, `extra`에 지정 문자열들과 `reps`, `sensor_radius`), 장면 폴더(`extra`에 고른 규칙. `selection.json`과 따로).
+- **재현 기록**: `write_run_meta(directory, **extra) -> Path`가 `directory/meta.json`을 쓴다 (`run_meta(**extra)`: `commit`, `branch`, `dirty`(코드만. `outputs/` 아래 추적 파일의 변경은 세지 않는다), `command`, `python`, `versions`, `machine`, `time_utc`와 `extra`). 쓰는 곳: `logs/<run>/`(학습, `extra`에 `train`의 인자와 seed), `exp_dir(name)`(측정), `eval/<name>/`(`evaluate`, `extra`에 지정 문자열들과 `reps`, `sensor_radius`), 장면 폴더(`extra`에 고른 규칙. `selection.json`과 따로).
 
 ## 10. 규칙 기반 탐사 (`frontier.py`, dev2) — 확정
 
@@ -499,12 +499,14 @@ record.known_at(trace, t) -> np.ndarray          # t걸음까지 드러난 지�
 record.trace_frames(trace, *, view="top", title=None) -> list[np.ndarray]     # view: "top" | "layers"
 record.side_by_side(traces, labels, *, title=None) -> list[np.ndarray]
 record.write_gif(frames, path, *, fps=10) / record.write_still(frame, path)
-plots.battery_curve(records_by_label, *, summarize=None) -> Figure   # dict[str, list[EpisodeRecord]]
+plots.battery_curve(records_by_label, *, summarize=None, dashed=()) -> Figure   # dict[str, list[EpisodeRecord]]. dashed의 이름표는 점선
 plots.paired_bars(verdict) -> Figure                 # paired_verdict의 결과 dict
 plots.training_curve(run) -> Figure
 plots.margin_hist(records_by_label) -> Figure        # dict[str, list[EpisodeRecord]]
 plots.height_hist(traces_by_label) -> Figure         # dict[str, list[EpisodeTrace]]
 viewer.build_payload(trace, *, title=None) -> dict   # 3D 화면이 읽는 JSON
+viewer.page_html(payload, *, plotly_src=None) -> str / viewer.write_html(trace, path, *, title=None, inline=True) -> Path
+# inline=False면 outputs/scenes/assets/plotly.min.js를 상대 경로로 읽는다 (장면·확인용). 단독 배포(--out)는 inline
 ```
 
 - 입력은 `EpisodeTrace`다. 평가 기록에서 장면을 만들 때는 장면 스크립트가 `rollout.replay(env, building, rec.battery0, rec.actions, expect=rec)`로 판을 다시 굴려 `EpisodeTrace`를 얻는다.

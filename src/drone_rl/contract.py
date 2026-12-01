@@ -354,7 +354,8 @@ def run_meta(**extra) -> dict:
     return {
         "commit": _git("rev-parse", "HEAD"),
         "branch": _git("rev-parse", "--abbrev-ref", "HEAD"),
-        "dirty": bool(_git("status", "--porcelain", "--untracked-files=no")),
+        # code only: tracked artifacts under outputs/ are rewritten by runs and do not make the code dirty
+        "dirty": bool(_git("status", "--porcelain", "--untracked-files=no", "--", ".", ":(exclude)outputs")),
         "command": " ".join(sys.argv),
         "python": platform.python_version(),
         "versions": versions,
