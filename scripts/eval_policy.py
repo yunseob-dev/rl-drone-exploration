@@ -56,7 +56,8 @@ def run_stochastic(policy_spec: str, family: str, seedset: str, battery: str, *,
     if method not in ("ppo", "ppo+shield"):
         raise SystemExit("--stochastic is for learned policies (ppo:..., ppo+shield:...) only")
     name = name or c.record_name(method, run, family, seedset, battery, pct=pct)
-    policy = load_policy(c.checkpoint_path(run, pct), deterministic=False)
+    shield = {"shield": True} if method == "ppo+shield" else {}
+    policy = load_policy(c.checkpoint_path(run, pct), deterministic=False, **shield)
     env = ev._make_env(method == "ppo+shield", None)
     records = []
     for building in ev.buildings(family, seedset):

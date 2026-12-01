@@ -55,6 +55,8 @@ def make_policy(spec: str, seed: int = 0, *, sensor_radius: int | None = None) -
         return make_frontier_policy(method, seed, sensor_radius=sensor_radius)
     from .ppo import load_policy  # late import: rule-based evaluation must not need torch
 
+    if method == "ppo+shield":  # a high-level model filters its candidates; a primitive one is shielded by the env
+        return load_policy(c.checkpoint_path(run, pct), shield=True)
     return load_policy(c.checkpoint_path(run, pct))
 
 
