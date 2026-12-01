@@ -53,7 +53,7 @@ BEAM_DEPTH = 2  # FIXED after EXP-01: beams block the top BEAM_DEPTH levels; she
 VIEW = 21
 VEC_DIM = 8
 MAP_CHANNELS = 3 * HEIGHT_MAX  # channel = 3 * z + c, with c: 0 free, 1 blocked, 2 unknown
-BATTERY_NORM = 256.0  # DRAFT (after EXP-02): divides battery and return distance in the vector
+BATTERY_NORM = 1024.0  # FIXED at 4-1 (decision 18): divides battery and return distance in the vector
 
 # --- Battery and reward.
 C_BATTERY = 0.6247  # FIXED by EXP-02 (median of 200 pre buildings, stage4): reference battery = C_BATTERY * floor_cells
@@ -62,7 +62,7 @@ R_REVEAL = 10.0  # DRAFT: an episode's reward sums to R_REVEAL * effective cover
 # --- Curriculum.
 PROMOTE_WINDOW = 100
 PROMOTE_RETURN_RATE = 0.8  # DRAFT
-PROMOTE_COVERAGE = {1: 0.3, 2: 0.3, 3: 0.3}  # PLACEHOLDER (filled after EXP-02), per stage
+PROMOTE_COVERAGE = {1: 0.700, 2: 0.662, 3: 0.685}  # 4-1 (decision 18): 0.7 x nearest on the stage (EXP-02)
 MIX_PREV = 0.2  # share of episodes drawn from the stage just below, after a promotion
 CHECKPOINT_PCTS = (0, 25, 50, 100)  # percent of planned total timesteps
 
@@ -354,7 +354,8 @@ def run_meta(**extra) -> dict:
     return {
         "commit": _git("rev-parse", "HEAD"),
         "branch": _git("rev-parse", "--abbrev-ref", "HEAD"),
-        "dirty": bool(_git("status", "--porcelain", "--untracked-files=no")),
+        # code only: tracked artifacts under outputs/ are rewritten by runs and do not make the code dirty
+        "dirty": bool(_git("status", "--porcelain", "--untracked-files=no", "--", ".", ":(exclude)outputs")),
         "command": " ".join(sys.argv),
         "python": platform.python_version(),
         "versions": versions,

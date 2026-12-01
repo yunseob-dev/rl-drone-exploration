@@ -7,6 +7,7 @@ so rule-based evaluation runs without torch.
 from __future__ import annotations
 
 import csv
+import json
 import math
 import re
 import statistics
@@ -198,14 +199,25 @@ def evaluate(policy_spec: str, family: str, seedset: str, battery_spec: str, *, 
 
 
 def save_batch(records: list[EpisodeRecord], policy_spec: str, family: str, seedset: str, battery_spec: str, *,
-               reps: int = 1, name: str | None = None, sensor_radius: int | None = None, **meta) -> str:
-    """Save the records of one batch under `name` (default record_name(...)) with its meta.json; return the name."""
+               reps: int = 1, name: str | None = None, sensor_radius: int | None = None, meta_base: dict | None = None,
+               **meta) -> str:
+    """Save the records of one batch under `name` (default record_name(...)) with its meta.json; return the name.
+
+    `meta_base` is a contract.run_meta() taken before the measurement started writing anything: a measurement that
+    saves many batches passes the same one to all of them, so that its own output files written earlier in the
+    run do not show up as `dirty`. Without it, run_meta() is taken now.
+    """
     method, run, pct = parse_policy_spec(policy_spec)
     name = name or c.record_name(method, run, family, seedset, battery_spec, pct=pct, sensor_radius=sensor_radius)
     radius = c.SENSOR_RADIUS if sensor_radius is None else int(sensor_radius)
     path = save_records(records, name)
-    c.write_run_meta(path.parent, policy=policy_spec, family=family, seedset=seedset, battery=battery_spec, reps=reps,
-                     sensor_radius=radius, name=name, **meta)
+    extra = dict(policy=policy_spec, family=family, seedset=seedset, battery=battery_spec, reps=reps,
+                 sensor_radius=radius, name=name, **meta)
+    if meta_base is None:
+        c.write_run_meta(path.parent, **extra)
+    else:
+        (path.parent / "meta.json").write_text(
+            json.dumps({**meta_base, **extra}, ensure_ascii=False, indent=2, default=str) + "\n")
     return name
 
 

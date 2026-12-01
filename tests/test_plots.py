@@ -121,3 +121,9 @@ def test_battery_curve_with_evaluate_summarize(tmp_path):
     fig = plots.battery_curve(_records())  # default: drone_rl.evaluate.summarize
     assert len(fig.axes[0].lines) == 2
     _save(fig, tmp_path, "g1_real.png")
+
+
+def test_battery_curve_dashed(tmp_path):
+    fig = plots.battery_curve(_records(), summarize=_fake_summarize, dashed=["ppo"])
+    styles = {line.get_label(): line.get_linestyle() for line in fig.axes[0].lines}
+    assert styles["ppo"] == "--" and styles["nearest"] == "-"

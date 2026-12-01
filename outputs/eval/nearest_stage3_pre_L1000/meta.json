@@ -1,0 +1,24 @@
+{
+  "commit": "8e32b9c83b98a695a63aad75bc92853e57616361",
+  "branch": "feat/baseline-eval",
+  "dirty": false,
+  "command": "scripts/measure_headroom.py stages --workers 4",
+  "python": "3.12.3",
+  "versions": {
+    "numpy": "2.5.5"
+  },
+  "machine": {
+    "platform": "Linux-6.18.44-fc-v880-x86_64-with-glibc2.39",
+    "cpus": 4
+  },
+  "time_utc": "2026-12-01T02:25:13+00:00",
+  "policy": "nearest",
+  "family": "stage3",
+  "seedset": "pre",
+  "battery": "L1",
+  "reps": 1,
+  "sensor_radius": 6,
+  "name": "nearest_stage3_pre_L1000",
+  "workers": 4,
+  "c_battery": 0.6247
+}

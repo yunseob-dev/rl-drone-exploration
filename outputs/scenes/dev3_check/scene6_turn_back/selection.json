@@ -1,0 +1,20 @@
+{
+  "rule": "scene-5 building; plus the smallest seed with paired diff < 0. Turn-back step = first step after which dist_home never grows again",
+  "chosen": {
+    "policy": "FAKE:gain",
+    "rule": "nearest",
+    "battery": "L0.5",
+    "median": {
+      "building": "stage4:101",
+      "diff": 0.37012862353618736,
+      "turn_back_step": {
+        "rule": 253,
+        "policy": 272
+      }
+    }
+  },
+  "n_match": 0,
+  "n_total": 4,
+  "fake": true,
+  "n_match_means": "buildings the policy lost on"
+}

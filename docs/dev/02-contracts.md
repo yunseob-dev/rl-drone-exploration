@@ -35,11 +35,11 @@
 | `SENSOR_RADIUS` | 6 | 초안 (`EXP-02`에서 확정) | 센서 반경 (유클리드, 칸) |
 | `LINTEL_DEPTH` | 2 | **확정** (`EXP-01`) | 문 위 벽이 천장에서 내려오는 칸 수. 0이면 문 위 벽이 없다 |
 | `BEAM_DEPTH` | 2 | **확정** (`EXP-01`) | 보가 천장에서 내려오는 칸 수. 선반은 그 아래 층을 막는다 (6절) |
-| `BATTERY_NORM` | 256.0 | 초안 (`EXP-02` 뒤 확정) | 배터리와 귀환 거리를 나누는 값 |
+| `BATTERY_NORM` | 1024.0 | **확정** (4-1, [[18.task-4-1-tight-levels-and-criteria]]) | 배터리와 귀환 거리를 나누는 값 |
 | `C_BATTERY` | 0.6247 | **확정** (`EXP-02` 2-4a, 2026-12-01: `stage4` `pre` 200개의 중앙값, 사분위 0.568~0.682) | 기준 배터리 = `C_BATTERY` × 갈 수 있는 바닥 칸 수 |
 | `R_REVEAL` | 10.0 | 초안 | 탐사 보상의 크기. 한 판의 합이 `R_REVEAL` × 탐사율 |
 | `PROMOTE_RETURN_RATE` | 0.8 | 초안 | 승급에 필요한 최근 100판 귀환 성공률 |
-| `PROMOTE_COVERAGE` | `{1: 0.3, 2: 0.3, 3: 0.3}` | **임시값** (`EXP-02` 뒤 채운다) | 승급에 필요한 최근 100판 유효 탐사율 평균. 단계별. 값 = 그 단계 학습 배터리 구간에서 잰 `nearest` 유효 탐사율 평균 × 0.7 (`EXP-02`, `problem-scope`의 "커리큘럼") |
+| `PROMOTE_COVERAGE` | `{1: 0.700, 2: 0.662, 3: 0.685}` | 4-1에서 정함 (학습 시험에서 조정할 수 있다) | 승급에 필요한 최근 100판 유효 탐사율 평균. 단계별. 값 = 그 단계 학습 배터리 구간에서 잰 `nearest` 유효 탐사율 평균 × 0.7 (`EXP-02`, `problem-scope`의 "커리큘럼") |
 | `PROMOTE_WINDOW` | 100 | 확정 | 승급 판정에 보는 판 수 |
 | `MIX_PREV` | 0.2 | 확정 | 승급 뒤 **바로 앞 단계 하나**를 섞는 비율. 판마다 이 확률로 앞 단계에서, 나머지는 현재 단계에서 뽑는다 |
 | `CHECKPOINT_PCTS` | `(0, 25, 50, 100)` | 확정 | 체크포인트를 남기는 시점 (계획한 학습량의 %) |
@@ -401,7 +401,7 @@ random_policy(seed) -> Policy                                # 마스크 안에�
 
 - 실험 결과 파일은 `exp_dir(name)` 아래에 둔다. 실험 설계 문서의 "산출물 경로"도 이 경로다 (`outputs/exp/exp0N_…/`).
 - `outputs/` 아래는 모두 git으로 추적한다 (`00-rules.md`의 "산출물").
-- **재현 기록**: `write_run_meta(directory, **extra) -> Path`가 `directory/meta.json`을 쓴다 (`run_meta(**extra)`: `commit`, `branch`, `dirty`, `command`, `python`, `versions`, `machine`, `time_utc`와 `extra`). 쓰는 곳: `logs/<run>/`(학습, `extra`에 `train`의 인자와 seed), `exp_dir(name)`(측정), `eval/<name>/`(`evaluate`, `extra`에 지정 문자열들과 `reps`, `sensor_radius`), 장면 폴더(`extra`에 고른 규칙. `selection.json`과 따로).
+- **재현 기록**: `write_run_meta(directory, **extra) -> Path`가 `directory/meta.json`을 쓴다 (`run_meta(**extra)`: `commit`, `branch`, `dirty`(코드만. `outputs/` 아래 추적 파일의 변경은 세지 않는다), `command`, `python`, `versions`, `machine`, `time_utc`와 `extra`). 쓰는 곳: `logs/<run>/`(학습, `extra`에 `train`의 인자와 seed), `exp_dir(name)`(측정), `eval/<name>/`(`evaluate`, `extra`에 지정 문자열들과 `reps`, `sensor_radius`), 장면 폴더(`extra`에 고른 규칙. `selection.json`과 따로).
 
 ## 10. 규칙 기반 탐사 (`frontier.py`, dev2) — 확정
 
@@ -499,12 +499,14 @@ record.known_at(trace, t) -> np.ndarray          # t걸음까지 드러난 지�
 record.trace_frames(trace, *, view="top", title=None) -> list[np.ndarray]     # view: "top" | "layers"
 record.side_by_side(traces, labels, *, title=None) -> list[np.ndarray]
 record.write_gif(frames, path, *, fps=10) / record.write_still(frame, path)
-plots.battery_curve(records_by_label, *, summarize=None) -> Figure   # dict[str, list[EpisodeRecord]]
+plots.battery_curve(records_by_label, *, summarize=None, dashed=()) -> Figure   # dict[str, list[EpisodeRecord]]. dashed의 이름표는 점선
 plots.paired_bars(verdict) -> Figure                 # paired_verdict의 결과 dict
 plots.training_curve(run) -> Figure
 plots.margin_hist(records_by_label) -> Figure        # dict[str, list[EpisodeRecord]]
 plots.height_hist(traces_by_label) -> Figure         # dict[str, list[EpisodeTrace]]
 viewer.build_payload(trace, *, title=None) -> dict   # 3D 화면이 읽는 JSON
+viewer.page_html(payload, *, plotly_src=None) -> str / viewer.write_html(trace, path, *, title=None, inline=True) -> Path
+# inline=False면 outputs/scenes/assets/plotly.min.js를 상대 경로로 읽는다 (장면·확인용). 단독 배포(--out)는 inline
 ```
 
 - 입력은 `EpisodeTrace`다. 평가 기록에서 장면을 만들 때는 장면 스크립트가 `rollout.replay(env, building, rec.battery0, rec.actions, expect=rec)`로 판을 다시 굴려 `EpisodeTrace`를 얻는다.
