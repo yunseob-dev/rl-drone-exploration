@@ -301,13 +301,16 @@ def _truncate_log(log: Path, step: int) -> None:
         w.writerows(rows)
 
 
-def load_policy(path) -> c.Policy:
-    """A deterministic policy(obs, mask, state) from a checkpoint; it applies the mask it is given."""
+def load_policy(path, *, deterministic: bool = True) -> c.Policy:
+    """A deterministic policy(obs, mask, state) from a checkpoint; it applies the mask it is given.
+
+    deterministic=False samples the action instead (diagnostics only, scripts/eval_policy.py --stochastic; it draws
+    from torch's global generator, which the caller seeds). Evaluation and verdicts always use the default."""
     torch.set_num_threads(1)  # evaluation runs one episode at a time; more threads only fight each other
     model = MaskablePPO.load(str(path), device="cpu")
 
     def policy(obs, mask, state) -> int:
-        action, _ = model.predict(obs, action_masks=np.asarray(mask, dtype=bool), deterministic=True)
+        action, _ = model.predict(obs, action_masks=np.asarray(mask, dtype=bool), deterministic=deterministic)
         return int(action)
 
     return policy
