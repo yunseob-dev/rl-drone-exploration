@@ -1,9 +1,9 @@
-"""EXP-07 sections 3 and 4: evaluate a map-patch run on validation, choose the checkpoint, read gate 1 / section 4.2.
+"""EXP-07 sections 3 and 4.2: evaluate a map-patch run on validation after training, choose the checkpoint.
 
     uv run python scripts/exp07_map32.py --run map_32 --evaluate          # roll what is missing (4 processes)
     uv run python scripts/exp07_map32.py --run map_32 --summary           # <run>.csv + meta_<run>.json
-    uv run python scripts/exp07_map32.py --run map_32 --gate1 --evaluate  # 0% only, tight levels (gate 1, 4.1)
-    uv run python scripts/exp07_map32.py --run map_32 --gate1 --summary
+
+Gate 1 (section 4.1) is scripts/exp07_gate1.py (dev1).
 
 stage4, val seeds (50), deterministic. The policy is loaded only through evaluate.make_policy("ppo:<run>:<pct>")
 (ppo.load_policy), so it works for any learned policy load_policy returns. gainlos, hl_first_b and sel_32 val records
@@ -35,8 +35,6 @@ LEVELS = ("L0.125", "L0.25", "L0.375", "L0.625", "L1.0")
 PCTS = (0, 25, 50, 100)
 RULES = ("gainlos", "hl_first_b")
 PREDICTOR = f"outputs/exp/exp06_map-patch-gain-prediction/models/patch.pt"  # seed 0 (12d)
-GATE1_DIFF = 0.02  # 4.1 row 1: 0%'s tight three-level mean difference to gainlos
-GATE1_AGREE = 0.95  # 4.1 row 0: agreement of 0% with pred_patch
 COLS = ("policy", "level", "n", "return_rate", "eff_coverage_mean", "coverage_mean", "diff_vs_gainlos_mean",
         "wins_vs_gainlos", "losses_vs_gainlos", "ties_vs_gainlos", "diff_vs_p000_mean", "slot0_rate",
         "pred_patch_agree", "decisions", "record")
@@ -187,19 +185,6 @@ def _mean(rows, spec, key, levels):
     return float(np.mean(vals)) if len(vals) == len(levels) else None
 
 
-def gate1(rows, run: str) -> dict:
-    spec = f"ppo:{run}:0"
-    tight = [r for r in rows if r["policy"] == spec and r["level"] in TIGHT]
-    returns_ok = len(tight) == len(TIGHT) and all(r["return_rate"] == 1.0 for r in tight)
-    agrees = [r["pred_patch_agree"] for r in tight]
-    agree_ok = all(a is not None and a >= GATE1_AGREE for a in agrees)
-    diff = _mean(rows, spec, "diff_vs_gainlos_mean", TIGHT)
-    row = 0 if not (returns_ok and agree_ok) else (1 if diff is not None and diff >= GATE1_DIFF else 2)
-    return {"row": row, "returns_all_1": returns_ok, "pred_patch_agree": dict(zip(TIGHT, agrees)),
-            "agree_threshold": GATE1_AGREE, "tight_mean_diff_vs_gainlos": diff, "diff_threshold": GATE1_DIFF,
-            "per_level_diff": {r["level"]: r["diff_vs_gainlos_mean"] for r in tight}}
-
-
 def choose(rows, run: str) -> dict:
     scores = {p: _mean(rows, f"ppo:{run}:{p}", "eff_coverage_mean", CHOICE) for p in PCTS}
     best = max((p for p in PCTS if scores[p] is not None), key=lambda p: (round(scores[p], 12), p))
@@ -223,23 +208,21 @@ def main(argv=None) -> int:
     ap.add_argument("--run", required=True)
     ap.add_argument("--evaluate", action="store_true")
     ap.add_argument("--summary", action="store_true")
-    ap.add_argument("--gate1", action="store_true", help="0% only, tight levels; reads section 4.1")
     ap.add_argument("--workers", type=int, default=4)
     args = ap.parse_args(argv)
-    levels, pcts = (TIGHT, (0,)) if args.gate1 else (LEVELS, PCTS)
+    levels, pcts = LEVELS, PCTS
     if args.evaluate:
         run_missing(args.run, levels, pcts, args.workers)
     if args.summary:
         rows = summarise(args.run, levels, pcts)
-        result = gate1(rows, args.run) if args.gate1 else {"choice": choose(rows, args.run),
-                                                            "gate1": gate1(rows, args.run)}
+        result = {"choice": choose(rows, args.run)}
         out = c.exp_dir(EXP)
         out.mkdir(parents=True, exist_ok=True)
-        tag = f"{args.run}_gate1" if args.gate1 else args.run
+        tag = args.run
         import measure_headroom as mh  # this script's folder is on sys.path when it runs
 
         mh.write_csv(out / f"{tag}.csv", COLS, rows)
-        meta = c.run_meta(design="EXP-07 sections 3 and 4", run=args.run, family=FAMILY, seeds=SEEDSET,
+        meta = c.run_meta(design="EXP-07 sections 3 and 4.2", run=args.run, family=FAMILY, seeds=SEEDSET,
                           levels=list(levels), pcts=list(pcts), deterministic=True, predictor=PREDICTOR, result=result)
         (out / f"meta_{tag}.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2, default=str) + "\n")
         for r in rows:
