@@ -1,0 +1,13 @@
+policy,level,n,return_rate,eff_coverage_mean,diff_vs_gainlos_mean,wins_vs_gainlos,losses_vs_gainlos,ties_vs_gainlos,decisions,tied_decisions,agree_pred_patch,record
+ppo:map_32:0,L0.125,50,1.0,0.364,0.0241,33,17,0,2601,0,1.0,map_32_p000_stage4_val_L0125
+hl_first_b,L0.125,50,1.0,0.3399,-0.0,2,5,43,,,,hl_first_b_stage4_val_L0125
+ppo:sel_32:50,L0.125,50,1.0,0.3382,-0.0017,13,19,18,,,,sel_32_p050_stage4_val_L0125
+gainlos,L0.125,50,1.0,0.3399,0.0,0,0,50,,,,gainlos_stage4_val_L0125
+ppo:map_32:0,L0.25,50,1.0,0.697,0.0515,35,15,0,5618,0,1.0,map_32_p000_stage4_val_L0250
+hl_first_b,L0.25,50,1.0,0.6481,0.0026,5,3,42,,,,hl_first_b_stage4_val_L0250
+ppo:sel_32:50,L0.25,50,1.0,0.6616,0.0162,31,14,5,,,,sel_32_p050_stage4_val_L0250
+gainlos,L0.25,50,1.0,0.6455,0.0,0,0,50,,,,gainlos_stage4_val_L0250
+ppo:map_32:0,L0.375,50,1.0,0.9302,0.0549,37,13,0,8474,2,1.0,map_32_p000_stage4_val_L0375
+hl_first_b,L0.375,50,1.0,0.8794,0.0041,10,5,35,,,,hl_first_b_stage4_val_L0375
+ppo:sel_32:50,L0.375,50,1.0,0.8965,0.0212,29,20,1,,,,sel_32_p050_stage4_val_L0375
+gainlos,L0.375,50,1.0,0.8753,0.0,0,0,50,,,,gainlos_stage4_val_L0375
