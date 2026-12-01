@@ -57,12 +57,59 @@ class DecisionRecorder:
         self.by_step[state.steps] = self.current
         return action
 
+    def choice_steps(self) -> list[int]:
+        """Steps where a new decision chose a candidate other than 0."""
+        out, prev = [], None
+        for t in sorted(self.by_step):
+            d = self.by_step[t]
+            if d is not prev and d is not None and d["rank"] not in (0, None):
+                out.append(t)
+            prev = d
+        return out
+
     def per_step(self, steps: int) -> list:
         out, last = [], None
         for t in range(steps + 1):
             last = self.by_step.get(t, last)
             out.append(last)
         return out
+
+
+def still_steps(choices: list[int], steps: int, parts: int = 3) -> list[int]:
+    """The first non-0 choice in each of `parts` equal parts of the episode (parts without one are skipped)."""
+    picks = []
+    for k in range(parts):
+        lo, hi = k * (steps + 1) / parts, (k + 1) * (steps + 1) / parts
+        inside = [t for t in choices if lo <= t < hi]
+        if inside:
+            picks.append(inside[0])
+    return picks
+
+
+def write_choice_stills(out: Path, prefix: str, trace, decisions, picks, frames_per_step: int) -> list[str]:
+    """For each picked step: the side-by-side 3D frame, the policy's 3D frame and its top view with the marks."""
+    import imageio.v2 as iio2
+
+    from drone_rl import record
+
+    marks, notes = sc.decision_marks(decisions)
+    top = record.trace_frames(trace, title="selection policy", marks=marks, notes=notes)
+    written = []
+    sbs = out / f"{prefix}side_by_side_3d.mp4"
+    pol_dirs = sorted(out.glob(f"{prefix}policy_*_3d"))
+    pol = pol_dirs[0] / f"{pol_dirs[0].name}.mp4" if pol_dirs else out / "missing.mp4"
+    for t in picks:
+        i = t * frames_per_step + frames_per_step - 1
+        for src, tag in ((sbs, "side_by_side_3d"), (pol, "policy_3d")):
+            if src.exists():
+                with iio2.get_reader(src) as r:
+                    path = out / f"{prefix}choice_step{t:03d}_{tag}.png"
+                    iio2.imwrite(path, r.get_data(min(i, r.count_frames() - 1)))
+                    written.append(path.name)
+        path = out / f"{prefix}choice_step{t:03d}_policy_top.png"
+        record.write_still(top[t], path)
+        written.append(path.name)
+    return written
 
 
 def choose_seed(table: Path, run: str, pct: int, battery: str) -> tuple[int, int, int, int]:
@@ -111,6 +158,8 @@ def main(argv=None) -> None:
                            title=f"{FAMILY}:{seed}  {args.battery}", fake=False, with_video=not args.no_video,
                            traces={lab_pol: trace}, decisions={lab_pol: decisions},
                            video_options={"frames_per_step": args.frames_per_step})
+    picks = still_steps(recorder.choice_steps(), steps)
+    stills = write_choice_stills(out, f"seed{seed}_", trace, decisions, picks, args.frames_per_step)
     sc.write_selection(out, rule=f"{args.table}: {run} {pct}% {args.battery}, the building with the most decisions "
                                  "that are neither candidate 0 nor return; ties -> smaller seed",
                        chosen={"policy": args.policy, "rule": args.rule, "battery": args.battery,
@@ -122,7 +171,11 @@ def main(argv=None) -> None:
                                "rule_result": {"steps": rule.steps, "coverage": rule.coverage,
                                                "battery_left": rule.battery_left}},
                        n_match=1, n_total=n_buildings, n_match_means="the one building chosen by the rule",
-                       replayed_steps={k: len(t.cells) - 1 for k, t in traces.items()})
+                       replayed_steps={k: len(t.cells) - 1 for k, t in traces.items()},
+                       choice_stills={"rule": "first non-0 choice in each third of the episode", "steps": picks,
+                                      "files": stills},
+                       choices={str(t): {"rank": decisions[t]["rank"], "goal": decisions[t]["goal"],
+                                         "cand0": decisions[t]["cands"][0]} for t in picks})
     sc.finish(out, fake=False, scene=SCENE, policy=args.policy, rule=args.rule, battery=args.battery,
               table=args.table, family=FAMILY, seedset=SEEDSET, frames_per_step=args.frames_per_step)
 

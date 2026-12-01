@@ -1,0 +1,92 @@
+{
+  "rule": "/home/user/rl-drone-exploration/outputs/analysis/sel_32_p050_choices/decisions.csv: sel_32 50% L0.375, the building with the most decisions that are neither candidate 0 nor return; ties -> smaller seed",
+  "chosen": {
+    "policy": "ppo:sel_32:50",
+    "rule": "gainlos",
+    "battery": "L0.375",
+    "building": "stage4:2000020",
+    "battery0": 218,
+    "other_decisions_in_table": 60,
+    "decisions_in_table": 175,
+    "other_decisions_replayed": 60,
+    "decisions_replayed": 176,
+    "policy_result": {
+      "steps": 218,
+      "coverage": 0.8190019193857966,
+      "battery_left": 0
+    },
+    "rule_result": {
+      "steps": 218,
+      "coverage": 0.8587332053742802,
+      "battery_left": 0
+    }
+  },
+  "n_match": 1,
+  "n_total": 50,
+  "fake": false,
+  "n_match_means": "the one building chosen by the rule",
+  "replayed_steps": {
+    "rule gainlos": 218,
+    "policy ppo:sel_32:50": 218
+  },
+  "choice_stills": {
+    "rule": "first non-0 choice in each third of the episode",
+    "steps": [
+      3,
+      73,
+      151
+    ],
+    "files": [
+      "seed2000020_choice_step003_side_by_side_3d.png",
+      "seed2000020_choice_step003_policy_3d.png",
+      "seed2000020_choice_step003_policy_top.png",
+      "seed2000020_choice_step073_side_by_side_3d.png",
+      "seed2000020_choice_step073_policy_3d.png",
+      "seed2000020_choice_step073_policy_top.png",
+      "seed2000020_choice_step151_side_by_side_3d.png",
+      "seed2000020_choice_step151_policy_3d.png",
+      "seed2000020_choice_step151_policy_top.png"
+    ]
+  },
+  "choices": {
+    "3": {
+      "rank": 3,
+      "goal": [
+        0,
+        6,
+        21
+      ],
+      "cand0": [
+        0,
+        6,
+        24
+      ]
+    },
+    "73": {
+      "rank": 1,
+      "goal": [
+        3,
+        20,
+        25
+      ],
+      "cand0": [
+        3,
+        20,
+        24
+      ]
+    },
+    "151": {
+      "rank": 1,
+      "goal": [
+        3,
+        16,
+        3
+      ],
+      "cand0": [
+        3,
+        16,
+        4
+      ]
+    }
+  }
+}
