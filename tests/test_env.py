@@ -329,3 +329,25 @@ def test_landing_bonus_and_outage_keep():
             total += r
         assert term and info["fail_reason"] == c.FAIL_BATTERY_OUT
         assert total == pytest.approx(keep * env.acc, abs=1e-9) and env.acc > 0
+
+
+def test_stage_levels_override():
+    from drone_rl.env import StageSampler
+
+    base, over = StageSampler(2, 0.0), StageSampler(2, 0.0, levels={2: (0.125, 0.75)})
+    r1, r2 = np.random.default_rng(3), np.random.default_rng(3)
+    for _ in range(20):
+        b1, bat1, _ = base(r1)
+        b2, bat2, _ = over(r2)
+        assert b1.seed == b2.seed  # same draws, only the level interval differs
+        assert c.battery_for(b2, 0.125) <= bat2 <= c.battery_for(b2, 0.75)
+    ref, dflt = StageSampler(2, 0.2), StageSampler(2, 0.2, levels=None)  # default: behaviour unchanged
+    ra, rb = np.random.default_rng(5), np.random.default_rng(5)
+    for _ in range(20):
+        x, y = ref(ra), dflt(rb)
+        assert x[0].seed == y[0].seed and x[1:] == y[1:]
+    assert StageSampler(2, levels={2: (0.1, 0.2)}).levels == {2: (0.1, 0.2)}
+    env = DroneExploreEnv(stage_levels={2: (0.125, 0.75)})
+    env.set_stage(2, c.MIX_PREV)
+    assert env.sampler.levels == {2: (0.125, 0.75)} and env.sampler.mix_prev == c.MIX_PREV
+    assert pickle.loads(pickle.dumps(env.sampler)).levels == {2: (0.125, 0.75)}

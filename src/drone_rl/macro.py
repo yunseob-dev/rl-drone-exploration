@@ -5,13 +5,9 @@ A_RETURN; MacroController turns that choice into primitive actions 0-6 of DroneE
 reward, termination, battery and the records (primitive actions) are unchanged. HighLevelEnv (training) and
 HLPolicy (evaluation, recording, scenes) share MacroController, so both produce the same primitive episode.
 
-Candidates, features and the mask come from frontier.py (dev2). Until those land, local stand-ins with the same
-signatures and the same rules (section 12b) are used; the import below prefers dev2's versions.
+Candidates, features and the mask come from frontier.py (dev2).
 """
 from __future__ import annotations
-
-from dataclasses import dataclass
-from fractions import Fraction
 
 import gymnasium as gym
 import numpy as np
@@ -19,77 +15,10 @@ from gymnasium import spaces
 
 from . import contract as c
 from .env import DroneExploreEnv
-from .frontier import distances, first_step, frontier_cells, gain_scores, home_step, los_gain_scores
+from .frontier import Candidates, candidates, first_step, hl_features, hl_mask, home_step
 from .sensor import ray_table
 
 __all__ = ["Candidates", "HLPolicy", "HighLevelEnv", "MacroController", "candidates", "hl_features", "hl_mask"]
-
-
-# --- Candidates, features, mask: dev2's frontier.py when available, else stand-ins written to section 12b.
-
-@dataclass(frozen=True)
-class _Candidates:
-    cells: np.ndarray  # (n, 3) int, n <= CAND_K, ranked
-    p: np.ndarray  # (n,) moves from the drone (passable(known))
-    h: np.ndarray  # (n,) moves to the start (state.dist_home)
-    los_gain: np.ndarray  # (n,) numerator of gainlos
-    ball_gain: np.ndarray  # (n,) numerator of gain
-
-
-def _candidates(state: c.ExploreState, *, k: int = c.CAND_K, table=None, radius=None, shield: bool = False):
-    radius = c.SENSOR_RADIUS if radius is None else int(radius)
-    table = ray_table(radius) if table is None else table
-    cells = frontier_cells(state.known)
-    empty = _Candidates(np.zeros((0, 3), dtype=np.int64), *(np.zeros(0, dtype=np.int64) for _ in range(4)))
-    if len(cells) == 0:
-        return empty
-    p = distances(c.passable(state.known), state.pos)[cells[:, 0], cells[:, 1], cells[:, 2]].astype(np.int64)
-    h = state.dist_home[cells[:, 0], cells[:, 1], cells[:, 2]].astype(np.int64)
-    keep = (p >= 1) & (h >= 0) & (p <= state.battery)
-    if shield:
-        keep &= p + h <= state.battery
-    cells, p, h = cells[keep], p[keep], h[keep]
-    if len(cells) == 0:
-        return empty
-    los = los_gain_scores(state.known, cells, table)
-    ball = gain_scores(state.known, cells, table.radius)
-    order = sorted(range(len(cells)), key=lambda i: (-Fraction(int(los[i]), int(p[i])), int(p[i]),
-                                                       tuple(int(v) for v in cells[i])))[:k]
-    order = np.array(order, dtype=np.int64)
-    return _Candidates(cells[order], p[order], h[order], los[order], ball[order])
-
-
-def _hl_features(cand, state: c.ExploreState) -> np.ndarray:
-    f = np.zeros((c.CAND_K, c.CAND_FEATS), dtype=np.float32)
-    n = len(cand.cells)
-    if n:
-        p = cand.p.astype(np.float64)
-        h = cand.h.astype(np.float64)
-        z, y, x = state.pos
-        f[:n, 0] = 1.0
-        f[:n, 1] = p / c.BATTERY_NORM
-        f[:n, 2] = h / c.BATTERY_NORM
-        f[:n, 3] = (state.battery - p - h) / c.BATTERY_NORM
-        f[:n, 4] = cand.los_gain / c.GAIN_NORM
-        f[:n, 5] = cand.ball_gain / c.GAIN_NORM
-        f[:n, 6] = (cand.los_gain / p) / c.GAIN_NORM
-        f[:n, 7] = (cand.cells[:, 0] - z) / c.HEIGHT_MAX
-        f[:n, 8] = (cand.cells[:, 1] - y) / c.SIZE_MAX
-        f[:n, 9] = (cand.cells[:, 2] - x) / c.SIZE_MAX
-    return f.ravel()
-
-
-def _hl_mask(cand) -> np.ndarray:
-    m = np.zeros(c.HL_N_ACTIONS, dtype=bool)
-    m[: len(cand.cells)] = True
-    m[c.A_RETURN] = True
-    return m
-
-
-try:  # dev2's implementation (frontier.py) is the reference once merged
-    from .frontier import Candidates, candidates, hl_features, hl_mask  # type: ignore[attr-defined]
-except ImportError:  # pragma: no cover - only before dev2's merge
-    Candidates, candidates, hl_features, hl_mask = _Candidates, _candidates, _hl_features, _hl_mask
 
 
 def hl_observation(cand, state: c.ExploreState, vec: np.ndarray) -> np.ndarray:

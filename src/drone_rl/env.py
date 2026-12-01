@@ -27,10 +27,13 @@ class StageSampler:
     A plain class so that SubprocVecEnv can pickle it.
     """
 
-    def __init__(self, k: int, mix_prev: float = 0.0):
+    def __init__(self, k: int, mix_prev: float = 0.0, levels: dict | None = None):
+        """levels: per-run override of a stage's battery interval, {stage: (low, high)} (EXP-04; contract.STAGES
+        is untouched). Stages not in the dict keep contract.stage(k)["levels"]."""
         c.stage(k)  # raises KeyError for an unknown stage
         self.k = int(k)
         self.mix_prev = float(mix_prev)
+        self.levels = {int(s): (float(lo), float(hi)) for s, (lo, hi) in (levels or {}).items()}
 
     def __call__(self, rng: np.random.Generator):
         from .building import stage_building  # late: keeps env importable without the generator's cost
@@ -39,7 +42,7 @@ class StageSampler:
         if k > 1 and rng.random() < self.mix_prev:
             k -= 1
         seed = int(rng.integers(*c.TRAIN_SEED_RANGE))
-        lo, hi = c.stage(k)["levels"]
+        lo, hi = self.levels.get(k, c.stage(k)["levels"])
         level = float(rng.uniform(lo, hi))
         building = stage_building(k, seed)
         return building, c.battery_for(building, level), k
@@ -49,14 +52,17 @@ class DroneExploreEnv(gym.Env):
     metadata = {"render_modes": []}
 
     def __init__(self, sampler=None, *, shield: bool = False, sensor_radius: int | None = None,
-                 height_max: int | None = None, landing_bonus: float = 0.0, outage_keep: float = 0.0):
+                 height_max: int | None = None, landing_bonus: float = 0.0, outage_keep: float = 0.0,
+                 stage_levels: dict | None = None):
         """landing_bonus and outage_keep are training-only reward variants (decision 22); the defaults are the
         contract's reward exactly: landing pays R_REVEAL * coverage0 + landing_bonus, and a battery outage takes back
-        (1 - outage_keep) of the accumulated reward."""
+        (1 - outage_keep) of the accumulated reward. stage_levels is the per-run battery-interval override handed
+        to every StageSampler this env builds (default sampler and set_stage)."""
         super().__init__()
         self.landing_bonus = float(landing_bonus)
         self.outage_keep = float(outage_keep)
-        self.sampler = sampler if sampler is not None else StageSampler(2)
+        self.stage_levels = stage_levels
+        self.sampler = sampler if sampler is not None else StageSampler(2, levels=stage_levels)
         self.shield = bool(shield)
         self.sensor_radius = c.SENSOR_RADIUS if sensor_radius is None else int(sensor_radius)
         self.height_max = c.HEIGHT_MAX if height_max is None else int(height_max)
@@ -74,7 +80,7 @@ class DroneExploreEnv(gym.Env):
 
     def set_stage(self, k: int, mix_prev: float = c.MIX_PREV) -> None:
         """From the next reset on, draw buildings from StageSampler(k, mix_prev); stage 1 never mixes."""
-        self.sampler = StageSampler(k, mix_prev if k > 1 else 0.0)
+        self.sampler = StageSampler(k, mix_prev if k > 1 else 0.0, levels=self.stage_levels)
 
     # --- gymnasium API
 

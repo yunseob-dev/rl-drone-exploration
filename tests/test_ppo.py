@@ -162,3 +162,14 @@ def test_train_init_from(tmp_path, monkeypatch):
     meta = json.loads((c.train_log_path("ppo_dst_16").parent / "meta.json").read_text())
     assert meta["init_from"] == "ppo_src_16:100" and meta["landing_bonus"] == 1.0 and meta["outage_keep"] == 0.5
     assert c.checkpoint_path("ppo_dst_16", 100).exists()
+
+
+@pytest.mark.slow
+def test_train_stage_levels_meta(tmp_path, monkeypatch):
+    import json
+
+    monkeypatch.setattr(c, "OUTPUT_ROOT", tmp_path)
+    ppo.train("hl_lv_16", stages=(1, 2), total_steps=300, seed=0, n_envs=2, kind="hl", n_steps=64, batch_size=32,
+              stage_levels={2: (0.125, 0.75)})
+    meta = json.loads((c.train_log_path("hl_lv_16").parent / "meta.json").read_text())
+    assert meta["stage_levels"] == {"2": [0.125, 0.75]}
