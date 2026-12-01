@@ -32,10 +32,10 @@ def main(argv=None) -> None:
     labels = [f"{p}%" + (f" ({s})" if args.fake else "") for p, s in zip(c.CHECKPOINT_PCTS, specs)]
     traces = [sc.run_spec(s, spec, args.battery) for s in specs]
     for p, lab, tr in zip(c.CHECKPOINT_PCTS, labels, traces):
-        record.write_gif(record.trace_frames(tr, title=sc.tag(f"ckpt {lab}  {spec}  {args.battery}", args.fake)),
-                         out / f"ckpt_p{p:03d}.gif")
+        sc.write_gif(record.trace_frames(tr, title=sc.tag(f"ckpt {lab}  {spec}  {args.battery}", args.fake)),
+                     out / f"ckpt_p{p:03d}.gif", fake=args.fake)
     sbs = record.side_by_side(traces, labels, title=sc.tag(f"{spec}  {args.battery}", args.fake))
-    record.write_gif(sbs, out / "side_by_side.gif")
+    sc.write_gif(sbs, out / "side_by_side.gif", fake=args.fake)
     record.write_still(sbs[-1], out / "side_by_side_last.png")
     sc.write_selection(out, rule="building and battery of scenes 1-2; checkpoints CHECKPOINT_PCTS of the chosen run",
                        chosen={"policies": specs, "building": spec, "battery": args.battery}, n_match=1, n_total=1,

@@ -33,7 +33,7 @@ def main(argv=None) -> None:
         spec, battery = f"stage{k}:{seed}", sc.level_spec(sc.middle_level(k))
         tr = sc.run_spec(policy, spec, battery)
         title = sc.tag(f"stage {k} {s['name']}  {spec}  {battery}  {policy}", args.fake)
-        record.write_gif(record.trace_frames(tr, title=title), out / f"stage{k}.gif")
+        sc.write_gif(record.trace_frames(tr, title=title), out / f"stage{k}.gif", fake=args.fake)
         chosen.append({"stage": k, "building": spec, "battery": battery, "steps": len(tr.cells) - 1,
                        "coverage": tr.coverage[-1], "success": tr.success})
     sc.write_selection(out, rule="per stage: smallest validation seed, middle of the stage's levels, chosen policy",

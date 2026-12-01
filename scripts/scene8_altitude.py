@@ -34,7 +34,7 @@ def main(argv=None) -> None:
     tr = sc.replay_record(r)
     spec = f"{r.family}:{seed}"
     title = sc.tag(f"{pspec}  {spec}  {args.battery}  mean z {r.mean_z:.2f} (median {med:.2f})", args.fake)
-    record.write_gif(record.trace_frames(tr, view="layers", title=title), out / "layers.gif")
+    sc.write_gif(record.trace_frames(tr, view="layers", title=title), out / "layers.gif", fake=args.fake)
     viewer.write_html(tr, out / "viewer.html", title=title, inline=False)
     command = f"uv run python scripts/viewer.py --policy {args.policy} --building {spec} --battery {args.battery}"
     sc.write_selection(out, rule="policy episode with mean_z closest to the median mean_z; ties -> smaller seed",

@@ -26,6 +26,7 @@ SCENE_SEEDSET = "val"  # scenes 1-4 use the smallest validation seed
 HYP_SEEDSET = "hyp"
 FAKE_SEEDS = tuple(range(100, 104))  # training-range seeds for --fake stand-in records
 FAKE_TAG = "FAKE"
+FAKE_GIF_FRAMES = 60
 TIE_DIGITS = 12  # distances equal to 1e-12 are a tie (the tie tolerance of paired_verdict)
 
 
@@ -172,6 +173,17 @@ def write_selection(directory: Path, *, rule: str, chosen: dict, n_match: int | 
 def finish(directory: Path, *, fake: bool, **extra) -> None:
     c.write_run_meta(directory, fake=fake, **extra)
     print(directory)
+
+
+def write_gif(frames, path, *, fake: bool) -> Path:
+    """record.write_gif; with --fake, at most about FAKE_GIF_FRAMES evenly spaced frames plus the last one
+    (check GIFs are kept small in git)."""
+    from drone_rl import record
+
+    if fake and len(frames) > FAKE_GIF_FRAMES:
+        step = -(-len(frames) // FAKE_GIF_FRAMES)
+        frames = frames[::step] + ([] if (len(frames) - 1) % step == 0 else [frames[-1]])
+    return record.write_gif(frames, path)
 
 
 def tag(title: str, fake: bool) -> str:

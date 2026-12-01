@@ -38,7 +38,7 @@ def main(argv=None) -> None:
         title = sc.tag(f"{pspec}  {r.family}:{r.seed}  {args.battery}  battery_out {len(fails)}/{len(recs)}",
                        args.fake)
         frames = record.trace_frames(tr, title=title)
-        record.write_gif(frames, out / f"fail_{r.seed}.gif")
+        sc.write_gif(frames, out / f"fail_{r.seed}.gif", fake=args.fake)
         record.write_still(frames[-1], out / f"fail_{r.seed}_last.png")
         chosen.append({"building": f"{r.family}:{r.seed}", "steps": r.steps, "coverage": r.coverage,
                        "returning_at_end": r.returning_at_end, "neg_margin_step": r.neg_margin_step})

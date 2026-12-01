@@ -33,7 +33,7 @@ def main(argv=None) -> None:
     for name, seed in picks.items():
         traces, frames = s5.pair_frames(pspec, rspec, s5.by_seed(pol)[seed], s5.by_seed(rule)[seed], args.battery,
                                         args.fake, f"  diff {d[seed]:+.3f}")
-        record.write_gif(frames, out / f"{name}_side_by_side.gif")
+        sc.write_gif(frames, out / f"{name}_side_by_side.gif", fake=args.fake)
         steps = {}
         for who, tr in zip(("rule", "policy"), traces):
             t = sc.turn_back_step(tr.dist_home)

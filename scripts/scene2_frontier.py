@@ -24,7 +24,7 @@ def main(argv=None) -> None:
     spec = scene1_intro.building_spec(args.fake)
     trace = sc.run_spec(POLICY, spec, args.battery)
     frames = record.trace_frames(trace, title=sc.tag(f"{POLICY} + return rule  {spec}  {args.battery}", args.fake))
-    record.write_gif(frames, out / "nearest.gif")
+    sc.write_gif(frames, out / "nearest.gif", fake=args.fake)
     record.write_still(frames[-1], out / "nearest_last.png")
     sc.write_selection(out, rule="same building and battery as scene 1, nearest",
                        chosen={"policy": POLICY, "building": spec, "battery": args.battery}, n_match=1, n_total=1,

@@ -52,3 +52,15 @@ def test_write_selection(tmp_path):
 
 def test_is_dirty_ignores_outputs():
     assert isinstance(sc.is_dirty(), bool)
+
+
+def test_fake_gif_is_thinned(tmp_path):
+    import imageio.v3 as iio
+    import numpy as np
+
+    frames = [np.full((4, 4, 3), i, np.uint8) for i in range(200)]
+    n = iio.imread(sc.write_gif(frames, tmp_path / "f.gif", fake=True), index=None).shape[0]
+    assert n <= sc.FAKE_GIF_FRAMES + 1
+    last = iio.imread(tmp_path / "f.gif", index=n - 1)
+    assert int(last[0, 0, 0]) == 199  # the last frame is kept
+    assert iio.imread(sc.write_gif(frames, tmp_path / "r.gif", fake=False), index=None).shape[0] == 200

@@ -59,7 +59,7 @@ def main(argv=None) -> None:
     seed, med = sc.closest_to_median(d)
     _, frames = pair_frames(pspec, rspec, by_seed(pol)[seed], by_seed(rule)[seed], args.battery, args.fake,
                             f"  diff {d[seed]:+.3f} (median {med:+.3f})")
-    record.write_gif(frames, out / "side_by_side.gif")
+    sc.write_gif(frames, out / "side_by_side.gif", fake=args.fake)
     record.write_still(frames[-1], out / "side_by_side_last.png")
     sc.write_selection(out, rule="paired diff (policy - strong rule) closest to the median; ties -> smaller seed",
                        chosen={"policy": pspec, "rule": rspec, "building": f"{sc.FAMILY}:{seed}",
