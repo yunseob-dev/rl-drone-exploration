@@ -64,3 +64,30 @@ def test_fake_gif_is_thinned(tmp_path):
     last = iio.imread(tmp_path / "f.gif", index=n - 1)
     assert int(last[0, 0, 0]) == 199  # the last frame is kept
     assert iio.imread(sc.write_gif(frames, tmp_path / "r.gif", fake=False), index=None).shape[0] == 200
+
+
+def test_decision_marks():
+    dec = [None, {"goal": (0, 1, 1), "cands": [(0, 2, 2), (0, 1, 1)], "rank": 1},
+           {"goal": (0, 2, 2), "cands": [(0, 2, 2)], "rank": 0}, {"goal": None, "cands": [], "rank": None}]
+    marks, notes = sc.decision_marks(dec)
+    assert marks[0] == [] and notes[0] == ""
+    assert marks[1] == [((0, 2, 2), sc.CAND0_RGB), ((0, 1, 1), sc.GOAL_RGB)] and notes[1] == "goal=cand1"
+    assert marks[2] == [((0, 2, 2), sc.GOAL_RGB)] and notes[2] == "goal=cand0"
+    assert marks[3] == [] and notes[3] == "goal RETURN"
+
+
+def test_decision_recorder_does_not_change_the_episode():
+    import scene11_select_choice as s11
+    from drone_rl.env import DroneExploreEnv
+    from drone_rl.evaluate import make_policy
+    from drone_rl.rollout import run_episode
+
+    b = sc.parse_building_spec("stage4:100")
+    battery = c.battery_for(b, 0.25)
+    plain = run_episode(DroneExploreEnv(), make_policy("ppo:sel_32:50"), b, battery)
+    rcd = s11.DecisionRecorder(make_policy("ppo:sel_32:50"))
+    wrapped = run_episode(DroneExploreEnv(), rcd, b, battery)
+    assert wrapped.actions == plain.actions
+    dec = rcd.per_step(len(wrapped.cells) - 1)
+    assert len(dec) == len(wrapped.cells) and dec[0] is not None and rcd.n_decisions >= 1
+    assert all(d["goal"] is None or d["goal"] == d["cands"][d["rank"]] for d in dec)

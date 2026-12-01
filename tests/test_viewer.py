@@ -82,3 +82,18 @@ def test_write_html_external_plotly(trace, tmp_path, monkeypatch):
 def test_path_cut_hides_cells_above_the_cut():
     page = viewer.PAGE.read_text(encoding="utf-8")
     assert "c[0] <= zcut ? c[k] + 0.5 : null" in page and "connectgaps: false" in page
+
+
+def test_payload_decisions(trace):
+    n = len(trace.cells)
+    dec = [None] + [{"goal": (0, 1, 1), "cands": [(0, 2, 2), (0, 1, 1)], "rank": 1}] * (n - 2) + [
+        {"goal": None, "cands": [], "rank": None}]
+    p = json.loads(json.dumps(viewer.build_payload(trace, decisions=dec)))
+    assert len(p["decisions"]) == n and p["decisions"][0] is None
+    assert p["decisions"][1] == {"goal": [0, 1, 1], "cands": [[0, 2, 2], [0, 1, 1]], "rank": 1}
+    assert p["decisions"][-1]["goal"] is None
+    assert "decisions" not in viewer.build_payload(trace)
+    with pytest.raises(ValueError):
+        viewer.build_payload(trace, decisions=dec[:-1])
+    page = viewer.PAGE.read_text(encoding="utf-8")
+    assert "function decisionTraces" in page and "candidate 0" in page

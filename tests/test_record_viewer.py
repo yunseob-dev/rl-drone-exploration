@@ -72,3 +72,15 @@ def test_record_trace_from_a_trace(tmp_path):
                              fps=5, frames_per_step=1, hold=0.0, stills="last")
     assert len(frames) == len(tr.cells)
     assert (tmp_path / "t" / "t.mp4").exists() and (tmp_path / "t" / "meta.json").exists()
+
+
+def test_hstack_videos(tmp_path):
+    a, b = tmp_path / "a.mp4", tmp_path / "b.mp4"
+    rv.write_mp4([np.full((40, 64, 3), 10 * i, np.uint8) for i in range(5)], a, 5)
+    rv.write_mp4([np.full((40, 64, 3), 200, np.uint8) for _ in range(3)], b, 5)
+    n = rv.hstack_videos([a, b], tmp_path / "ab.mp4", fps=5, width=32, gap=4, still=tmp_path / "ab.png")
+    assert n == 5
+    with iio2.get_reader(tmp_path / "ab.mp4") as r:
+        f = r.get_data(0)
+        assert r.count_frames() == 5 and f.shape[1] == 32 + 4 + 32
+    assert (tmp_path / "ab.png").exists()

@@ -95,9 +95,10 @@ def top_size(size: int, cell_px: int) -> tuple[int, int]:
 
 
 def draw_top(building: c.Building, known: np.ndarray, cells, *, battery: int, battery0: int,
-             cell_px: int = 16) -> np.ndarray:
+             cell_px: int = 16, marks=None) -> np.ndarray:
     """Top view of the drone's map with its path, the drone (cells[-1]), the start marker and a battery bar.
 
+    marks (optional): [(cell (z, y, x), rgb), ...] drawn as square outlines on their column, before the path.
     The output shape depends only on building.size and cell_px (see top_size).
     """
     size = building.size
@@ -109,6 +110,9 @@ def draw_top(building: c.Building, known: np.ndarray, cells, *, battery: int, ba
 
     sz, sy, sx = building.start
     _draw_start(surf, sy, sx, cell_px)
+    for (_, my, mx), rgb in marks or ():
+        pygame.draw.rect(surf, rgb, pygame.Rect(int(mx) * cell_px, int(my) * cell_px, cell_px, cell_px),
+                         max(2, cell_px // 5))
     pts = [(int(cy), int(cx)) for _, cy, cx in cells]
     _draw_path(surf, pts, cell_px)
     if pts:

@@ -23,12 +23,16 @@ PLOTLY_ASSET = "plotly.min.js"
 HOST = "127.0.0.1"  # the viewer never listens on other addresses
 
 
-def build_payload(trace: c.EpisodeTrace, *, title: str | None = None) -> dict:
+def build_payload(trace: c.EpisodeTrace, *, title: str | None = None, decisions=None) -> dict:
     """Everything the page draws, as JSON-ready Python values.
 
     Keys: title, size, height, start, grid (D x H x W of FREE/WALL), reveal_step (D x H x W, -1 = never
     revealed), cells (one [z, y, x] per step, steps + 1), battery, battery0, coverage, dist_home, steps,
-    actions, success, fail_reason, n_reachable.
+    actions, success, fail_reason, n_reachable, and decisions when given.
+
+    decisions (optional): one entry per step (steps + 1), None or {"goal": Cell3 | None (None = return),
+    "cands": [Cell3, ...] (the candidates of the decision in effect, rank order), "rank": int | None (the goal's
+    index in cands)}. The page then marks the goal, candidate 0 and the other candidates.
     """
     b = trace.building
     steps = len(trace.cells) - 1
@@ -49,7 +53,23 @@ def build_payload(trace: c.EpisodeTrace, *, title: str | None = None) -> dict:
         "success": bool(trace.success),
         "fail_reason": trace.fail_reason,
         "n_reachable": int(b.n_reachable),
+        **({"decisions": _decisions_json(decisions, steps)} if decisions is not None else {}),
     }
+
+
+def _decisions_json(decisions, steps: int) -> list:
+    if len(decisions) != steps + 1:
+        raise ValueError(f"decisions needs {steps + 1} entries (one per step), got {len(decisions)}")
+    out = []
+    for d in decisions:
+        if d is None:
+            out.append(None)
+            continue
+        goal = d.get("goal")
+        out.append({"goal": None if goal is None else [int(v) for v in goal],
+                    "cands": [[int(v) for v in cell] for cell in d.get("cands", [])],
+                    "rank": None if d.get("rank") is None else int(d["rank"])})
+    return out
 
 
 def _plotly_js() -> str:
@@ -84,7 +104,8 @@ def page_html(payload: dict, *, plotly_src: str | None = None) -> str:
     return html.replace("/*PLOTLY_SCRIPT*/", script)
 
 
-def write_html(trace: c.EpisodeTrace, path, *, title: str | None = None, inline: bool = True) -> Path:
+def write_html(trace: c.EpisodeTrace, path, *, title: str | None = None, inline: bool = True,
+               decisions=None) -> Path:
     """Write the viewer page of one episode.
 
     inline=True: plotly.js inside the file (for handing out one file). inline=False: the page reads
@@ -93,7 +114,8 @@ def write_html(trace: c.EpisodeTrace, path, *, title: str | None = None, inline:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     src = None if inline else Path(os.path.relpath(plotly_asset(), path.parent)).as_posix()
-    path.write_text(page_html(build_payload(trace, title=title), plotly_src=src), encoding="utf-8")
+    path.write_text(page_html(build_payload(trace, title=title, decisions=decisions), plotly_src=src),
+                    encoding="utf-8")
     return path
 
 
