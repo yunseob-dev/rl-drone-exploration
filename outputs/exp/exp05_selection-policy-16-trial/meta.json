@@ -1,0 +1,42 @@
+{
+  "commit": "c0934868663a75215f16daf553f97343b632d032",
+  "branch": "feat/baseline-eval",
+  "dirty": false,
+  "command": "scripts/measure_stage0.py --workers 4",
+  "python": "3.12.3",
+  "versions": {
+    "numpy": "2.5.5"
+  },
+  "machine": {
+    "platform": "Linux-6.18.44-fc-v1045-x86_64-with-glibc2.39",
+    "cpus": 4
+  },
+  "time_utc": "2026-12-01T12:13:17+00:00",
+  "step": "stage0",
+  "rules": [
+    "hl_first_a",
+    "hl_first_b"
+  ],
+  "families": [
+    "stage4",
+    "stage2"
+  ],
+  "levels": [
+    0.125,
+    0.25,
+    0.375
+  ],
+  "seedset": "pre",
+  "workers": 4,
+  "c_battery": 0.6247,
+  "choice": {
+    "rule": "B",
+    "stage4_mean_eff": {
+      "hl_first_a": 0.6076247973642219,
+      "hl_first_b": 0.615023650761402
+    },
+    "difference_b_minus_a": 0.00739885339718005,
+    "margin": 0.005,
+    "criterion": "B if B >= A + 0.5%p over the three stage4 levels, else A (design 2.3)"
+  }
+}
