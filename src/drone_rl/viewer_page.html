@@ -17,6 +17,8 @@
   #step { width: 360px; }
   button { font-size: 13px; padding: 3px 10px; }
   #plot { width: 100vw; height: calc(100vh - 92px); }
+  body.record .ctl { display: none; }
+  body.record #plot { height: calc(100vh - 70px); }
   #legend { padding: 4px 14px; font-size: 12px; color: #555; }
   .sw { display: inline-block; width: 11px; height: 11px; vertical-align: -1px; margin: 0 4px 0 10px; }
 </style>
@@ -42,6 +44,8 @@
 <div id="plot"></div>
 <script>
 const P = __PAYLOAD__;
+const RECORD = location.hash === "#record";
+if (RECORD) document.body.classList.add("record");
 const D = P.height, H = P.size, W = P.size, T = P.cells.length - 1;
 const grid = P.grid, rs = P.reveal_step;
 const isWall = (z, y, x) => z >= 0 && z < D && y >= 0 && y < H && x >= 0 && x < W && grid[z][y][x] === 1;
@@ -118,7 +122,7 @@ const layout = {
           zaxis: {title: "z", range: [0, D]}},
 };
 
-function show(t) {
+function show(t, eye) {
   t = Math.max(0, Math.min(T, t));
   stepEl.value = t;
   document.getElementById("zcutv").textContent = zcutEl.value;
@@ -126,8 +130,16 @@ function show(t) {
   document.getElementById("stats").textContent =
     `step ${t}/${T}  cov ${P.coverage[t].toFixed(2)}  batt ${b}/${P.battery0}  margin ${m}`;
   document.getElementById("end").textContent = t === T ? (P.success ? "LANDED" : "BATTERY OUT") : "";
-  Plotly.react("plot", frame(t), layout, {displaylogo: false, responsive: true});
+  const lay = eye ? {...layout, scene: {...layout.scene,
+    camera: {eye: eye, center: {x: 0, y: 0, z: 0}, up: {x: 0, y: 0, z: 1}}}} : layout;
+  return Plotly.react("plot", frame(t), lay, {displaylogo: false, responsive: !RECORD, displayModeBar: !RECORD});
 }
+
+// Recording (scripts/record_viewer.py): open with #record, then await drawFrame(t, {x, y, z}) for each frame.
+// Step and camera are set explicitly per frame, so the same arguments always give the same pictures.
+window.drawFrame = (t, eye) => show(t, eye).then(() => new Promise((r) => requestAnimationFrame(() =>
+  requestAnimationFrame(r))));
+window.viewerSteps = T;
 
 let timer = null;
 const playEl = document.getElementById("play"), speedEl = document.getElementById("speed");
