@@ -49,20 +49,21 @@
 
 | 장면 폴더 | 스크립트 | 필요한 것 | 내는 것 |
 |---|---|---|---|
-| `scene1_intro` | `scene1_intro.py` | `nearest` 한 판 | 3D 화면을 열 명령과 `selection.json`. 사용자가 화면을 녹화한다 |
+| `scene1_intro` | `scene1_intro.py` | `nearest` 한 판 | 3D 화면 자동 녹화 MP4·GIF (`record_viewer.py`), `selection.json` |
 | `scene2_frontier` | `scene2_frontier.py` | `nearest` 한 판 | GIF |
 | `scene3_training` | `scene3_training.py` | 체크포인트 0, 25, 50, 100% | GIF 4개와 나란히 GIF |
 | `scene4_curriculum` | `scene4_curriculum.py` | 단계별 대표 건물 | GIF |
 | `scene5_side_by_side` | `scene5_side_by_side.py` | 가설 판정 기록 (정책, 규칙 (강)) | 나란히 GIF |
 | `scene6_turn_back` | `scene6_turn_back.py` | 같은 기록, 걸음마다의 귀환 여유 | 나란히 GIF, 돌아서는 걸음의 정지 그림 |
 | `scene7_failures` | `scene7_failures.py` | 정책이 `battery_out`으로 끝난 판 | GIF 2개 (줄이면 1개) |
-| `scene8_altitude` | `scene8_altitude.py` | 정책 기록 | 3D 화면을 열 명령과 `selection.json`, 층별 그림 GIF |
+| `scene8_altitude` | `scene8_altitude.py` | 정책 기록 | 3D 화면 자동 녹화 MP4·GIF, 층별 그림 GIF, `selection.json` |
 | `graphs` | `scene_graphs.py` | 평가 기록, 학습 기록 | 그래프 1~5의 PNG, `EXP-02` 곡선 |
 
 - 장면의 건물, 정책, 배터리는 `video-plan.md`의 "장면 건물을 고르는 규칙"으로 고른다. **보기 좋은 것을 골라내지 않는다.**
 - 고른 규칙과 "몇 개 중 몇 개"를 장면 폴더의 `selection.json`에 남기고, `render.caption`이나 `title`로 화면에도 적는다.
 - 기록에서 장면을 만들 때는 `rollout.replay(env, building, rec.battery0, rec.actions, expect=rec)`로 다시 굴린다. `ValueError`가 나면 멈추고 조율 세션에 알린다.
 - 장면은 측정이 아니다. 평가 seed(`eval`)를 쓰지 않는다.
+- **3D 영상** (결정 20): `scripts/record_viewer.py`가 `viewer.html`을 화면 없는 Chromium(`playwright`)으로 열어, 걸음 슬라이더와 카메라 각도를 프레임마다 직접 정해 찍고 `imageio`로 MP4(본편)·GIF(미리보기)로 합친다. 애니메이션 시간에 기대지 않아 같은 인자면 같은 프레임이 나온다. 브라우저는 `playwright` 기본 위치 → `DRONE_RL_CHROMIUM` → `/opt/pw-browsers/chromium-*/` 순서로 찾는다.
 - 확인용 그림과 가짜 자료로 만든 그림은 `scene_dir("dev3_check")`에 둔다. 진짜 결과로 만든 것만 장면 폴더에 둔다.
 
 ## 하지 말 것

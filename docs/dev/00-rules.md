@@ -68,7 +68,7 @@
 | `src/drone_rl/frontier.py`, `evaluate.py` | dev2 | — |
 | `scripts/eval_policy.py`, `scripts/eval_summary.py`, `scripts/measure_headroom.py`, `scripts/verdict.py` | dev2 | `measure_headroom.py`는 `EXP-02`, `verdict.py`는 `EXP-03` |
 | `src/drone_rl/render.py`, `record.py`, `plots.py`, `viewer.py`, `viewer_page.html` | dev3 | — |
-| `scripts/scene*.py`, `scripts/scene_graphs.py`, `scripts/viewer.py` | dev3 | — |
+| `scripts/scene*.py`, `scripts/scene_graphs.py`, `scripts/viewer.py`, `scripts/record_viewer.py` | dev3 | — |
 | `tests/test_<모듈>.py` | 모듈 소유 세션 | 이름이 겹치지 않게 한다 |
 | `tests/test_contract.py`, `tests/test_rollout.py`, `tests/test_copied_modules.py`, `tests/test_progress.py` | 조율 세션 | — |
 
