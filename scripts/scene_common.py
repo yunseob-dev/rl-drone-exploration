@@ -191,13 +191,13 @@ def write_gif(frames, path, *, fake: bool) -> Path:
 FAKE_VIDEO = {"width": 640, "height": 360, "fps": 10, "frames_per_step": 1, "hold": 1.0, "deg_per_frame": 0.75}
 
 
-def video(trace, out: Path, name: str, *, what: dict, fake: bool, **options):
+def video(trace, out: Path, name: str, *, what: dict, fake: bool, decisions=None, **options):
     """The 3D video of one episode (decision 20) in out/<name>/, via scripts/record_viewer.py.
     With --fake a small, fast setting (FAKE_VIDEO) is used unless options override it."""
     import record_viewer
 
     opts = {**(FAKE_VIDEO if fake else {}), **options}
-    return record_viewer.record_trace(trace, out, name, what=what, fake=fake, **opts)
+    return record_viewer.record_trace(trace, out, name, what=what, fake=fake, decisions=decisions, **opts)
 
 
 def add_video_arg(ap) -> None:
@@ -209,17 +209,44 @@ def end_note(trace) -> str:
     return f"LANDED, {trace.battery[-1]} left" if trace.success else "BATTERY OUT"
 
 
+GOAL_RGB = (230, 184, 0)  # the policy's chosen goal (gold), as on the 3D page
+CAND0_RGB = (142, 68, 173)  # candidate 0, the cell gainlos would pick (purple)
+
+
+def decision_marks(decisions) -> tuple[list, list]:
+    """Per-step (marks, notes) for record.trace_frames from viewer-style decisions (None entries allowed)."""
+    marks, notes = [], []
+    for d in decisions:
+        if not d:
+            marks.append([]); notes.append("")
+            continue
+        m = []
+        if d["cands"] and d["rank"] != 0:
+            m.append((d["cands"][0], CAND0_RGB))
+        if d["goal"] is not None:
+            m.append((d["goal"], GOAL_RGB))
+        marks.append(m)
+        notes.append("goal RETURN" if d["goal"] is None else
+                     "goal=cand0" if d["rank"] == 0 else f"goal=cand{d['rank']}")
+    return marks, notes
+
+
 def pair_scene(out: Path, prefix: str, recs: dict, *, title: str, fake: bool, with_video: bool = True,
-               video_options: dict | None = None) -> dict:
+               video_options: dict | None = None, traces: dict | None = None, decisions: dict | None = None) -> dict:
     """Replay labelled records of one building and battery (rec.seed, rec.battery0 equal) and write
-    <prefix>side_by_side.gif / _last.png (top view, in the given order) and one 3D video per label.
-    Returns {label: trace}."""
+    <prefix>side_by_side.gif / _last.png (top view, in the given order), one 3D video per label and a
+    side-by-side 3D video. traces: already checked traces for some labels (used instead of replaying).
+    decisions: {label: per-step decisions} marked on the top view and the 3D page. Returns {label: trace}."""
     seeds = {(r.family, r.seed, r.battery0) for r in recs.values()}
     if len(seeds) != 1:
         raise ValueError(f"records are not the same building and battery: {seeds}")
-    traces = {lab: replay_record(r) for lab, r in recs.items()}
+    given, decisions = traces or {}, decisions or {}
+    traces = {lab: given[lab] if lab in given else replay_record(r) for lab, r in recs.items()}
     labels = [f"{lab}: {end_note(tr)}" for lab, tr in traces.items()]
-    frames = record.side_by_side(list(traces.values()), labels, title=tag(title, fake))
+    mk = {lab: decision_marks(decisions[lab]) for lab in decisions}
+    frames = record.side_by_side(list(traces.values()), labels, title=tag(title, fake),
+                                 marks=[mk[lab][0] if lab in mk else None for lab in traces],
+                                 notes=[mk[lab][1] if lab in mk else None for lab in traces])
     write_gif(frames, out / f"{prefix}side_by_side.gif", fake=fake)
     record.write_still(frames[-1], out / f"{prefix}side_by_side_last.png")
     if with_video:
@@ -231,6 +258,7 @@ def pair_scene(out: Path, prefix: str, recs: dict, *, title: str, fake: bool, wi
             safe = "".join(ch if ch.isalnum() else "_" for ch in lab).strip("_")
             video_title = tag(f"{lab}  {fam}:{seed}  {title.split('  ')[-1]}  {end_note(tr)}", fake)
             video(tr, out, f"{prefix}{safe}_3d", fake=fake, stills="last", title=video_title,
+                  decisions=decisions.get(lab),
                                what={"label": lab, "method": recs[lab].method, "run": recs[lab].run,
                                      "pct": recs[lab].pct, "building": f"{fam}:{seed}",
                                      "battery0": recs[lab].battery0}, **(video_options or {}))

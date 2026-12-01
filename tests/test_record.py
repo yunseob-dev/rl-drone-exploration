@@ -98,3 +98,17 @@ def test_side_by_side_lengths_and_sizes(traces):
 def test_side_by_side_needs_labels(traces):
     with pytest.raises(ValueError):
         record.side_by_side(traces, ["one"])
+
+
+def test_trace_frames_marks_and_notes(traces):
+    tr = traces[0]
+    n = len(tr.cells)
+    plain = record.trace_frames(tr)
+    marked = record.trace_frames(tr, marks=[[((0, 3, 3), (230, 184, 0))]] * n, notes=["goal=cand2"] * n)
+    assert len(marked) == n and marked[0].shape == plain[0].shape
+    assert not np.array_equal(marked[0], plain[0])
+    assert record.frame_lines(tr, 0, note="goal=cand2")[0].endswith("goal=cand2")
+    with pytest.raises(ValueError):
+        record.trace_frames(tr, notes=["x"])
+    sbs = record.side_by_side(traces, ["a", "b"], marks=[[[]] * n, None], notes=[["n"] * n, None])
+    assert len({f.shape for f in sbs}) == 1

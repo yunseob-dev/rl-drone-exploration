@@ -40,11 +40,15 @@
   <span class="sw" style="background:#e08c1e"></span>지나온 길
   <span class="sw" style="background:#dc1e1e;border-radius:6px"></span>드론
   <span class="sw" style="background:#28aa3c"></span>출발점(충전소). 빈칸은 그리지 않는다. 합성 생성한 건물.
+  <span class="dec" hidden><span class="sw" style="border:2px solid #e6b800"></span>정책이 고른 목표 칸
+  <span class="sw" style="border:2px solid #8e44ad"></span>0번 후보(gainlos가 고를 칸)
+  <span class="sw" style="background:#7f7f7f;border-radius:6px"></span>그 밖의 후보</span>
 </div>
 <div id="plot"></div>
 <script>
 const P = __PAYLOAD__;
 const RECORD = location.hash === "#record";
+if (P.decisions) document.querySelectorAll(".dec").forEach((e) => { e.hidden = false; });
 if (RECORD) document.body.classList.add("record");
 const D = P.height, H = P.size, W = P.size, T = P.cells.length - 1;
 const grid = P.grid, rs = P.reveal_step;
@@ -119,7 +123,49 @@ function frame(t) {
      marker: {size: 6, color: "#28aa3c", symbol: "square"}, hoverinfo: "skip", name: "start"},
     {type: "scatter3d", mode: "markers", x: [dx + 0.5], y: [dy + 0.5], z: [dz + 0.5],
      marker: {size: 10, color: "#dc1e1e", line: {color: "#ffffff", width: 2}}, hoverinfo: "skip", name: "drone"},
+    ...decisionTraces(t, zcut),
   ];
+}
+
+// Optional decision marks (payload "decisions", one entry per step or null): the candidates of the decision in
+// effect as small grey dots, candidate 0 (the cell gainlos would pick) as a purple wire cube, and the chosen goal
+// as a gold wire cube. When the goal is candidate 0 only the gold cube is drawn.
+const C0_RGB = "#8e44ad", GOAL_RGB = "#e6b800", CAND_RGB = "#7f7f7f";
+function wireCube(cells, zcut) {
+  const X = [], Y = [], Z = [];
+  const E = [[0,0,0,1,0,0],[0,1,0,1,1,0],[0,0,1,1,0,1],[0,1,1,1,1,1],[0,0,0,0,1,0],[1,0,0,1,1,0],
+             [0,0,1,0,1,1],[1,0,1,1,1,1],[0,0,0,0,0,1],[1,0,0,1,0,1],[0,1,0,0,1,1],[1,1,0,1,1,1]];
+  for (const [z, y, x] of cells) {
+    if (z > zcut) continue;
+    for (const [a, b, c2, d, e, f] of E) { X.push(x + a, x + d, null); Y.push(y + b, y + e, null); Z.push(z + c2, z + f, null); }
+  }
+  return {X, Y, Z};
+}
+function decisionTraces(t, zcut) {
+  const d = P.decisions ? P.decisions[t] : null;
+  if (!d) return [];
+  const out = [];
+  const cands = (d.cands || []).filter(([z]) => z <= zcut);
+  if (cands.length) out.push({type: "scatter3d", mode: "markers", x: cands.map((c) => c[2] + 0.5),
+    y: cands.map((c) => c[1] + 0.5), z: cands.map((c) => c[0] + 0.5),
+    marker: {size: 4, color: CAND_RGB}, hoverinfo: "skip", name: "candidates"});
+  if (d.cands && d.cands.length && d.rank !== 0) {
+    const w = wireCube([d.cands[0]], zcut);
+    out.push({type: "scatter3d", mode: "lines", x: w.X, y: w.Y, z: w.Z, line: {color: C0_RGB, width: 7},
+              connectgaps: false, hoverinfo: "skip", name: "candidate 0"});
+  }
+  if (d.goal) {
+    const w = wireCube([d.goal], zcut);
+    out.push({type: "scatter3d", mode: "lines", x: w.X, y: w.Y, z: w.Z, line: {color: GOAL_RGB, width: 9},
+              connectgaps: false, hoverinfo: "skip", name: "goal"});
+  }
+  return out;
+}
+function decisionText(t) {
+  const d = P.decisions ? P.decisions[t] : null;
+  if (!d) return "";
+  if (!d.goal) return "  goal RETURN";
+  return d.rank === 0 ? "  goal = cand 0 (gainlos pick)" : `  goal = cand ${d.rank} (not cand 0)`;
 }
 
 const layout = {
@@ -135,7 +181,7 @@ function show(t, eye) {
   document.getElementById("zcutv").textContent = zcutEl.value;
   const b = P.battery[t], m = b - P.dist_home[t];
   document.getElementById("stats").textContent =
-    `step ${t}/${T}  cov ${P.coverage[t].toFixed(2)}  batt ${b}/${P.battery0}  margin ${m}`;
+    `step ${t}/${T}  cov ${P.coverage[t].toFixed(2)}  batt ${b}/${P.battery0}  margin ${m}` + decisionText(t);
   document.getElementById("end").textContent = t === T ? (P.success ? "LANDED" : "BATTERY OUT") : "";
   const lay = eye ? {...layout, scene: {...layout.scene,
     camera: {eye: eye, center: {x: 0, y: 0, z: 0}, up: {x: 0, y: 0, z: 1}}}} : layout;

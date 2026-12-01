@@ -150,7 +150,8 @@ def main(argv=None) -> list[np.ndarray]:
     return _record(trace, what, args)
 
 
-def record_trace(trace: c.EpisodeTrace, out_dir, name: str, *, what: dict, fake: bool = False, **options):
+def record_trace(trace: c.EpisodeTrace, out_dir, name: str, *, what: dict, fake: bool = False, decisions=None,
+                 **options):
     """Record an episode the caller already has (scene scripts). options are the command-line options
     (width=..., deg_per_frame=..., stills="70,last", ...); the rest keep their defaults."""
     args = parser().parse_args(["--out-dir", str(out_dir), "--name", name] + (["--fake"] if fake else []))
@@ -158,6 +159,7 @@ def record_trace(trace: c.EpisodeTrace, out_dir, name: str, *, what: dict, fake:
         if not hasattr(args, k):
             raise TypeError(f"unknown option {k!r}")
         setattr(args, k, v)
+    args.decisions = decisions  # optional goal / candidate marks (viewer.build_payload)
     return _record(trace, what, args)
 
 
@@ -166,7 +168,8 @@ def _record(trace: c.EpisodeTrace, what: dict, args) -> list[np.ndarray]:
     out.mkdir(parents=True, exist_ok=True)
     steps = len(trace.cells) - 1
     title = args.title or sc.tag("  ".join(str(v) for v in what.values() if v is not None), args.fake)
-    page = viewer.write_html(trace, out / f"{args.name}.html", title=title, inline=False)
+    page = viewer.write_html(trace, out / f"{args.name}.html", title=title, inline=False,
+                             decisions=getattr(args, "decisions", None))
     hold_frames = round(args.hold * args.fps)
     plan = frame_plan(steps, frames_per_step=args.frames_per_step, hold_frames=hold_frames)
     cam = {"azim": args.azim, "deg_per_frame": args.deg_per_frame, "elev": args.elev, "radius": args.radius}
