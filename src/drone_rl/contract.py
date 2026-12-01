@@ -56,7 +56,7 @@ MAP_CHANNELS = 3 * HEIGHT_MAX  # channel = 3 * z + c, with c: 0 free, 1 blocked,
 BATTERY_NORM = 256.0  # DRAFT (after EXP-02): divides battery and return distance in the vector
 
 # --- Battery and reward.
-C_BATTERY = 0.5  # PLACEHOLDER (EXP-02 measures it): reference battery = C_BATTERY * floor_cells
+C_BATTERY = 0.6247  # FIXED by EXP-02 (median of 200 pre buildings, stage4): reference battery = C_BATTERY * floor_cells
 R_REVEAL = 10.0  # DRAFT: an episode's reward sums to R_REVEAL * effective coverage
 
 # --- Curriculum.
