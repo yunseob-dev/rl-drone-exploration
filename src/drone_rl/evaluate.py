@@ -142,7 +142,8 @@ def evaluate(policy_spec: str, family: str, seedset: str, battery_spec: str, *, 
     """Roll `policy_spec` `reps` times on every building of (family, seedset); save and return one record each.
 
     `random` gets a new policy per episode, seeded building.seed * 1000 + rep; every other policy is built once.
-    `sensor_radius` goes to both the environment and the policy (measurements only).
+    `sensor_radius` goes to both the environment and the policy (measurements only). The records go to
+    eval_records_path(name) with a meta.json (contract.write_run_meta) beside them.
     """
     method, run, pct = parse_policy_spec(policy_spec)
     if reps < 1:
@@ -160,7 +161,9 @@ def evaluate(policy_spec: str, family: str, seedset: str, battery_spec: str, *, 
             trace = run_episode(env, policy, building, battery)
             records.append(to_record(trace, method=method, run=run or method, pct=pct, family=family,
                                      level=level, rep=rep, sensor_radius=radius))
-    save_records(records, name)
+    path = save_records(records, name)
+    c.write_run_meta(path.parent, policy=policy_spec, family=family, seedset=seedset, battery=battery_spec, reps=reps,
+                     sensor_radius=radius, name=name)
     return records
 
 

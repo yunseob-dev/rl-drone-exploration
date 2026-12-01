@@ -7,6 +7,7 @@ Only the `val` and `pre` seed sets are rolled (never `hyp` or `eval`).
 from __future__ import annotations
 
 import dataclasses
+import json
 
 import numpy as np
 import pytest
@@ -118,6 +119,10 @@ def test_evaluate_saves_under_record_name():
     assert c.eval_records_path(name).exists()
     assert ev.load_records(name) == records
     assert all(r.level is None and r.battery0 == 30 for r in records)
+    meta = json.loads((c.eval_records_path(name).parent / "meta.json").read_text())
+    assert (meta["policy"], meta["family"], meta["seedset"], meta["battery"], meta["reps"], meta["sensor_radius"]) \
+        == ("gain", "stage4", "pre", "B30", 1, c.SENSOR_RADIUS)
+    assert {"commit", "dirty", "machine"} <= set(meta)
 
 
 def test_evaluate_random_reps_use_seed_times_1000_plus_rep():
