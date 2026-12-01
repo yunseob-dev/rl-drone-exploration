@@ -17,3 +17,4 @@
 
 | 날짜 | 파일 | 바꾼 것 | 누가 |
 |---|---|---|---|
+| 2026-12-01 | `mapgen.py` | `_cut_doors`·`_divide`에 기본값 `None`인 기록 인자 `record`를 더하고, 문 칸을 함께 돌려주는 `generate_with_doors`를 더했다. `generate`의 출력과 난수 순서는 그대로다 (`tests/test_mapgen.py`의 해시) | drone-dev1 |
