@@ -13,9 +13,8 @@
   },
   "time_utc": "2026-12-01T21:52:01+00:00",
   "step": "rollout",
-  "data_file": "/root/.cache/drone_rl/exp06/data.npz",
-  "data_tracked": false,
-  "data_untracked_reason": "about 100 MB or more of patches; rebuilt exactly by `collect`",
+  "data_file": "outputs/exp/exp06_map-patch-gain-prediction/data.npz",
+  "data_tracked": true,
   "rebuild": "uv run python scripts/exp06_gain_pred.py collect --workers 4",
   "stage": 4,
   "episodes": 500,
@@ -218,5 +217,7 @@
       "vs_hl_first_b_tie": 0,
       "vs_hl_first_b_p": 1.5280548809315588e-10
     }
-  ]
+  ],
+  "data_sha256": "d2f93c0816df40dd9b98a152b4bd98e38a14f01d21115c0c3d40fcd2f250226b",
+  "data_location_note": "moved into the repository after measurement (orchestrator request, decision 16); byte-identical to the file collect wrote (sha256 above); the measurement itself is unchanged"
 }
