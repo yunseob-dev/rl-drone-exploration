@@ -1,0 +1,46 @@
+{
+  "commit": "19c22ebbea9581f55765168d1e26acae07b8221f",
+  "branch": "feat/viz",
+  "dirty": false,
+  "command": "scripts/record_viewer.py --policy nearest --building stage4:2000000 --battery L0.25 --out-dir outputs/scenes/dev3_check --name upper_translucent_scene2 --deg-per-frame 0 --azim -100 --elev 2.2 --radius 1.1 --frames-per-step 1 --hold 0 --stills 40,70",
+  "python": "3.12.3",
+  "versions": {
+    "numpy": "2.5.5",
+    "gymnasium": "1.4.0"
+  },
+  "machine": {
+    "platform": "Linux-6.18.44-fc-v1045-x86_64-with-glibc2.39",
+    "cpus": 4
+  },
+  "time_utc": "2026-12-01T04:28:45+00:00",
+  "scene_video": "upper_translucent_scene2",
+  "fake": false,
+  "policy": "nearest",
+  "building": "stage4:2000000",
+  "battery": "L0.25",
+  "steps": 142,
+  "coverage": 0.45230648944487883,
+  "success": true,
+  "width": 1280,
+  "height": 720,
+  "fps": 30,
+  "frames": 143,
+  "seconds": 4.766666666666667,
+  "frames_per_step": 1,
+  "hold": 0.0,
+  "camera": {
+    "azim": -100.0,
+    "deg_per_frame": 0.0,
+    "elev": 2.2,
+    "radius": 1.1
+  },
+  "gif_every": 6,
+  "gif_width": 480,
+  "outputs": [
+    "upper_translucent_scene2.mp4",
+    "upper_translucent_scene2_preview.gif",
+    "upper_translucent_scene2.html",
+    "upper_translucent_scene2_step040.png",
+    "upper_translucent_scene2_step070.png"
+  ]
+}
