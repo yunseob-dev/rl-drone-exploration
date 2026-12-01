@@ -413,19 +413,31 @@ def choose_k(scores: np.ndarray, valid: np.ndarray, target: float = K_TARGET) ->
 
 
 def pretrain_value(model, data, *, epochs: int, batch_size: int, learning_rate: float, seed: int = 0) -> dict:
-    """Fit the value head (MapNet.value + value_net) to the rewards-to-go of the 0 % rule; the actor is untouched."""
+    """Fit the value head (MapNet.value + value_net) to the rewards-to-go of the 0 % rule; the actor is untouched.
+
+    The value only sees [context, vec], and the context comes from the frozen predictor, so it is computed once
+    (in chunks) and the small value head is trained on the cached inputs (the same as recomputing every epoch)."""
+    from .mapsel import _parts
+
     pol = model.policy
-    params = list(pol.mlp_extractor.value.parameters()) + list(pol.value_net.parameters())
+    net = pol.mlp_extractor
+    g = torch.as_tensor(data["rtg"])
+    n = len(g)
+    ctx_l = []
+    with torch.no_grad():
+        for i in range(0, n, 512):
+            obs = {"feat": torch.as_tensor(data["feat"][i:i + 512]),
+                   "patch": torch.as_tensor(data["patch"][i:i + 512]).float()}
+            _, _, ctx, vec = _parts(net.predictor, pol.extract_features(obs, pol.vf_features_extractor))
+            ctx_l.append(torch.cat([ctx, vec], dim=-1))
+    x = torch.cat(ctx_l)
+    params = list(net.value.parameters()) + list(pol.value_net.parameters())
     opt = torch.optim.Adam(params, lr=learning_rate)
     gen = torch.Generator().manual_seed(seed)
-    feat, patch, g = (torch.as_tensor(data["feat"]), torch.as_tensor(data["patch"]), torch.as_tensor(data["rtg"]))
-    n = len(g)
 
     def value(idx):
-        obs = {"feat": feat[idx], "patch": patch[idx].float()}
-        return pol.predict_values(obs).squeeze(-1)
+        return pol.value_net(net.value(x[idx])).squeeze(-1)
 
-    pol.set_training_mode(True)
     for _ in range(epochs):
         perm = torch.randperm(n, generator=gen)
         for i in range(0, n, batch_size):
@@ -434,12 +446,11 @@ def pretrain_value(model, data, *, epochs: int, batch_size: int, learning_rate: 
             opt.zero_grad()
             loss.backward()
             opt.step()
-    pol.set_training_mode(False)
     with torch.no_grad():
-        mse = float(np.mean([torch.nn.functional.mse_loss(value(torch.arange(i, min(i + 1024, n))),
-                                                          g[i:i + 1024]).item() for i in range(0, n, 1024)]))
+        mse = float(torch.nn.functional.mse_loss(value(torch.arange(n)), g))
     return {"samples": int(n), "value_mse": mse, "rtg_var": float(g.var()),
-            "settings": dict(epochs=epochs, batch_size=batch_size, learning_rate=learning_rate, optimizer="Adam")}
+            "settings": dict(epochs=epochs, batch_size=batch_size, learning_rate=learning_rate, optimizer="Adam",
+                             cached_context=True)}
 
 
 def train(run: str, *, stages=(1, 2, 3, 4), total_steps: int, seed: int = 0, n_envs: int = 4,
