@@ -127,3 +127,10 @@ def test_pair_scene_videos_share_frame_count(tmp_path):
         with iio2.get_reader(tmp_path / f"p_{lab}_3d" / f"p_{lab}_3d.mp4") as r:
             counts.append(r.count_frames())
     assert counts[0] == counts[1] == max(len(long_tr.cells), len(short_tr.cells))
+
+
+def test_pair_scene_does_not_tell_the_end_early():
+    import inspect
+
+    src = inspect.getsource(sc.pair_scene)
+    assert "LANDED" not in src and "BATTERY OUT" not in src
