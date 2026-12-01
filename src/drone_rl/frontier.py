@@ -25,14 +25,15 @@ import numpy as np
 
 from .contract import (
     A_LAND, A_RETURN, BATTERY_NORM, CAND_FEATS, CAND_K, FREE, GAIN_NORM, HEIGHT_MAX, HL_N_ACTIONS, K_BLOCKED, K_FREE,
-    K_UNKNOWN, N_MOVES, SENSOR_RADIUS, SIZE_MAX, Building, Cell3, ExploreState, in_bounds, neighbor, passable,
+    K_UNKNOWN, N_MOVES, SEL_A_RETURN, SEL_FEATS, SEL_K, SEL_N_ACTIONS, SEL_REDECIDE, SENSOR_RADIUS, SIZE_MAX,
+    Building, Cell3, ExploreState, in_bounds, neighbor, passable,
 )
 from .sensor import RayTable, ray_table, visible
 
 __all__ = [
-    "Candidates", "GainFrontier", "NearestFrontier", "OracleCandPolicy", "OraclePolicy", "RandomPolicy", "ball_offsets", "candidates",
+    "Candidates", "GainFrontier", "HLFirst", "NearestFrontier", "OracleCandPolicy", "OraclePolicy", "RandomPolicy", "ball_offsets", "candidates",
     "distances", "first_step", "frontier_cells", "frontier_ph", "gain_scores", "hl_features", "hl_mask", "home_step",
-    "los_gain_scores", "make_frontier_policy", "pick_best",
+    "los_gain_scores", "make_frontier_policy", "pick_best", "revealed_last_step", "sel_features", "sel_mask",
 ]
 
 
@@ -432,12 +433,10 @@ def candidates(state: ExploreState, *, k: int = CAND_K, table: RayTable | None =
                       ball.astype(np.int64))
 
 
-def hl_features(cand: Candidates, state: ExploreState) -> np.ndarray:
-    """(CAND_K * CAND_FEATS,) float32, one row per slot (empty slots all 0):
-    [1, P, H, battery - P - H (all / BATTERY_NORM), los_gain, ball_gain, los_gain / P (all / GAIN_NORM),
-     dz / HEIGHT_MAX, dy / SIZE_MAX, dx / SIZE_MAX] with d = candidate - drone."""
-    out = np.zeros((CAND_K, CAND_FEATS), dtype=np.float32)
-    n = min(len(cand.cells), CAND_K)
+def _slot_rows(cand: Candidates, state: ExploreState, k: int) -> np.ndarray:
+    """(k, CAND_FEATS) float32: the 12b features of each slot, empty slots all 0."""
+    out = np.zeros((k, CAND_FEATS), dtype=np.float32)
+    n = min(len(cand.cells), k)
     if n:
         p, h = cand.p[:n].astype(np.float64), cand.h[:n].astype(np.float64)
         d = cand.cells[:n] - np.asarray(state.pos, dtype=np.int64)
@@ -451,7 +450,14 @@ def hl_features(cand: Candidates, state: ExploreState) -> np.ndarray:
         out[:n, 7] = d[:, 0] / HEIGHT_MAX
         out[:n, 8] = d[:, 1] / SIZE_MAX
         out[:n, 9] = d[:, 2] / SIZE_MAX
-    return out.ravel()
+    return out
+
+
+def hl_features(cand: Candidates, state: ExploreState) -> np.ndarray:
+    """(CAND_K * CAND_FEATS,) float32, one row per slot (empty slots all 0):
+    [1, P, H, battery - P - H (all / BATTERY_NORM), los_gain, ball_gain, los_gain / P (all / GAIN_NORM),
+     dz / HEIGHT_MAX, dy / SIZE_MAX, dx / SIZE_MAX] with d = candidate - drone."""
+    return _slot_rows(cand, state, CAND_K).ravel()
 
 
 def hl_mask(cand: Candidates) -> np.ndarray:
@@ -460,6 +466,84 @@ def hl_mask(cand: Candidates) -> np.ndarray:
     mask[:min(len(cand.cells), CAND_K)] = True
     mask[A_RETURN] = True
     return mask
+
+
+# --- Selection-only policy (02-contracts.md, section 12c, decision 25, EXP-05)
+
+def sel_features(cand: Candidates, state: ExploreState) -> np.ndarray:
+    """(SEL_K * SEL_FEATS,) float32: per slot the 12b ten, then P / battery, (P + H) / battery and
+    (los_gain / P) / max over this decision's slots (slot 0 is 1.0 since candidates are ranked by it).
+    Empty slots are all 0."""
+    out = np.zeros((SEL_K, SEL_FEATS), dtype=np.float32)
+    out[:, :CAND_FEATS] = _slot_rows(cand, state, SEL_K)
+    n = min(len(cand.cells), SEL_K)
+    if n:
+        b = int(state.battery)
+        p, h = cand.p[:n].astype(np.float64), cand.h[:n].astype(np.float64)
+        ratio = cand.los_gain[:n] / p
+        top = ratio.max()
+        out[:n, CAND_FEATS] = p / b  # candidates are shielded, so b >= P + H >= 1 whenever one exists
+        out[:n, CAND_FEATS + 1] = (p + h) / b
+        out[:n, CAND_FEATS + 2] = ratio / top if top > 0 else 0.0
+    return out.ravel()
+
+
+def sel_mask(cand: Candidates) -> np.ndarray:
+    """(SEL_N_ACTIONS,) bool: the candidate slots when there is any (return closed), else SEL_A_RETURN alone.
+    So a selection policy always comes back: it can only go where it can return from, and returns otherwise."""
+    mask = np.zeros(SEL_N_ACTIONS, dtype=bool)
+    n = min(len(cand.cells), SEL_K)
+    if n:
+        mask[:n] = True
+    else:
+        mask[SEL_A_RETURN] = True
+    return mask
+
+
+def revealed_last_step(state: ExploreState) -> bool:
+    """Re-decision rule B's trigger: the move that led here revealed at least one cell."""
+    return state.steps > 0 and bool((np.asarray(state.reveal_step) == state.steps).any())
+
+
+class HLFirst:
+    """`hl_first_a` / `hl_first_b` (EXP-05 stage 0): always selection slot 0 (the gainlos cell among the shielded
+    candidates(k=SEL_K)), home when there is none, moved by the high-level macro rule.
+
+    redecide "A": decide when the target is reached or no longer a frontier cell (12b). "B": also after every move
+    that revealed a cell. A return is never reconsidered. No state is kept across episodes (reset at steps == 0).
+    """
+
+    needs_truth = False
+
+    def __init__(self, redecide: str, sensor_radius: int | None = None):
+        if redecide not in SEL_REDECIDE:
+            raise ValueError(f"redecide must be one of {SEL_REDECIDE}, got {redecide!r}")
+        self.redecide = redecide
+        self.table = ray_table(SENSOR_RADIUS if sensor_radius is None else int(sensor_radius))
+        from .macro import MacroController  # macro imports this module: import it here, not at the top
+
+        self.macro = MacroController()
+        self.decisions = 0  # decisions in the current episode (EXP-05 reports decisions per episode)
+
+    def needs_decision(self, state: ExploreState) -> bool:
+        if self.macro.needs_decision(state):
+            return True
+        return self.redecide == "B" and self.macro.mode == "cand" and revealed_last_step(state)
+
+    def __call__(self, obs, mask, state: ExploreState) -> int:
+        if state.steps == 0:
+            self.macro.reset()
+            self.decisions = 0
+        if self.needs_decision(state):
+            cand = candidates(state, k=SEL_K, table=self.table, shield=True)
+            self.decisions += 1
+            if len(cand.cells):
+                # slot 0 only, handed over as the controller's slot 0 (its return number would collide otherwise)
+                one = Candidates(*(arr[:1] for arr in (cand.cells, cand.p, cand.h, cand.los_gain, cand.ball_gain)))
+                self.macro.start(0, one)
+            else:
+                self.macro.start(A_RETURN, cand)
+        return self.macro.next_action(state)
 
 
 def make_frontier_policy(method: str, seed: int = 0, *, sensor_radius: int | None = None):
@@ -474,6 +558,8 @@ def make_frontier_policy(method: str, seed: int = 0, *, sensor_radius: int | Non
         return GainFrontier(sensor_radius, los=True)
     if method == "oracle":
         return OraclePolicy(sensor_radius)
+    if method in ("hl_first_a", "hl_first_b"):
+        return HLFirst(method[-1].upper(), sensor_radius)
     if method.startswith("oracle_cand") and method[len("oracle_cand"):].isdigit():
         return OracleCandPolicy(int(method[len("oracle_cand"):]), sensor_radius)
     raise ValueError(f"unknown rule-based method {method!r}")

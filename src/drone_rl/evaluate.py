@@ -25,7 +25,8 @@ __all__ = [
 ]
 
 RULE_METHODS = ("random", "nearest", "gain", "gainlos", "oracle",
-                "oracle_cand8", "oracle_cand16")  # oracle_cand<K>: EXP-04 check 1
+                "oracle_cand8", "oracle_cand16",  # oracle_cand<K>: EXP-04 check 1
+                "hl_first_a", "hl_first_b")  # EXP-05 stage 0
 TIE_EPS = 1e-12  # |d| <= TIE_EPS is a tie in paired_verdict (02-contracts.md, section 11)
 _WILSON_Z = statistics.NormalDist().inv_cdf(0.975)  # two-sided 95%
 
