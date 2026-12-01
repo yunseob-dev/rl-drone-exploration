@@ -9,8 +9,8 @@ Design (fixed before measurement): docs/research/03.Experiments/EXP-06_map-patch
 Data: one row per (sampled decision, candidate): the 13 selection features + the 8 vector entries, the known-map
 patch around the candidate (13 x 13 across all levels; codes K_UNKNOWN / K_FREE / K_BLOCKED, outside = blocked) and
 the real gain (free cells newly revealed from there, the oracle's count). Decisions are sampled with probability
-SAMPLE_P per decision (the full set would be several GB); the data file lives outside the repository and is
-rebuilt by `collect` (same seeds, same samples). Buildings: training seeds only; never hyp, eval or val.
+SAMPLE_P per decision (the full set would be several GB); the data file is outputs/exp/<EXP>/data.npz, tracked in
+git, and `collect` rebuilds it (same seeds, same samples). Buildings: training seeds only; never hyp, eval or val.
 """
 from __future__ import annotations
 
@@ -35,7 +35,7 @@ from drone_rl.frontier import HLFirst, OracleCandPolicy, candidates, sel_feature
 from drone_rl.rollout import run_episode
 
 EXP = "exp06_map-patch-gain-prediction"
-DATA = Path.home() / ".cache" / "drone_rl" / "exp06" / "data.npz"
+DATA = c.exp_dir(EXP) / "data.npz"  # tracked in git (13 MB compressed, decision 16)
 STAGE = 4
 N_EPISODES = 500  # design 3.1: 500 episodes or more
 LEVEL_RANGE = (0.125, 0.75)  # design 3.1: battery level uniform over this range
@@ -338,11 +338,14 @@ def run_rollout(workers: int) -> list[dict]:
 
 
 def write_meta(step: str, **extra) -> None:
+    import hashlib
+
     base = c.run_meta()
+    if DATA.exists():
+        extra = {"data_sha256": hashlib.sha256(DATA.read_bytes()).hexdigest(), **extra}
     out = c.exp_dir(EXP)
     out.mkdir(parents=True, exist_ok=True)
-    text = json.dumps({**base, "step": step, "data_file": str(DATA), "data_tracked": False,
-                       "data_untracked_reason": "about 100 MB or more of patches; rebuilt exactly by `collect`",
+    text = json.dumps({**base, "step": step, "data_file": f"outputs/exp/{EXP}/data.npz", "data_tracked": True,
                        "rebuild": "uv run python scripts/exp06_gain_pred.py collect --workers 4",
                        "stage": STAGE, "episodes": N_EPISODES, "level_range": LEVEL_RANGE, "sample_p": SAMPLE_P,
                        "data_seed": DATA_SEED, "patch": f"{2 * R + 1}x{2 * R + 1} x all levels, outside = blocked",
