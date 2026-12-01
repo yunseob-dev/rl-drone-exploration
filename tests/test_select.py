@@ -161,3 +161,41 @@ def test_collect_first_parallel():
     again = ppo.collect_first_parallel(6, 2, seed=4, workers=3)
     assert len(par[4]) == 6 and all(np.array_equal(a, b) for a, b in zip(par[:4], again[:4]))  # deterministic
     assert ((par[2] == 0) == par[1][:, 0]).all()
+
+
+@pytest.mark.slow
+def test_train_sel_resume_from_25(tmp_path, monkeypatch):
+    """A sel run cut after its 25 % checkpoint resumes from there: no second imitation, steps and log continue."""
+    import csv
+
+    monkeypatch.setattr(c, "OUTPUT_ROOT", tmp_path)
+    kw = dict(stages=(2,), total_steps=2048, seed=0, n_envs=2, kind="sel", redecide="B",
+              stage_levels={2: (0.125, 0.75)}, imitation=dict(episodes=10, epochs=2), n_steps=128, batch_size=64)
+
+    class Stop(Exception):
+        pass
+
+    def stop_after_25(run, pct, path):
+        if pct == 25:
+            raise Stop
+
+    with pytest.raises(Stop):
+        ppo.train("sel_res_16", on_checkpoint=stop_after_25, **kw)
+    meta_path = c.train_log_path("sel_res_16").parent / "meta.json"
+    imit_before = json.loads(meta_path.read_text())["imitation"]
+    st25 = json.loads(c.checkpoint_path("sel_res_16", 25).with_suffix(".json").read_text())
+    assert st25["redecide"] == "B" and st25["num_timesteps"] >= 512
+    import drone_rl.ppo as P
+
+    called = []
+    monkeypatch.setattr(P, "collect_first_parallel", lambda *a, **k: called.append(1))  # must not run again
+    seen = []
+    ppo.train("sel_res_16", resume=True, on_checkpoint=lambda r, p, _: seen.append(p), **kw)
+    assert not called and seen == [50, 100]
+    assert json.loads(meta_path.read_text())["imitation"] == imit_before
+    st100 = json.loads(c.checkpoint_path("sel_res_16", 100).with_suffix(".json").read_text())
+    assert st100["redecide"] == "B" and st100["num_timesteps"] >= 2048
+    steps = [int(r["global_step"]) for r in csv.DictReader(open(c.train_log_path("sel_res_16")))]
+    assert steps == sorted(steps) and len(set(steps)) == len(steps) and steps[0] <= st25["num_timesteps"]
+    pol = ppo.load_policy(c.checkpoint_path("sel_res_16", 100))
+    assert isinstance(pol, SelectPolicy) and pol.redecide == "B"
