@@ -8,6 +8,10 @@ from __future__ import annotations
 
 import json
 import os
+import platform
+import subprocess
+import sys
+from datetime import datetime, timezone
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 from typing import Callable
@@ -27,7 +31,7 @@ __all__ = [
     "Z_DOWN", "Z_UP", "Building", "Cell3", "EpisodeRecord", "EpisodeTrace", "ExploreState", "Policy",
     "battery_for", "battery_ref", "bfs_distances3", "checkpoint_path", "eval_records_path", "exp_dir",
     "finish_building", "fixture_building", "in_bounds", "is_free", "manhattan", "neighbor", "parse_building",
-    "passable", "record_name", "scene_dir", "stage", "train_log_path",
+    "passable", "record_name", "run_meta", "scene_dir", "stage", "train_log_path", "write_run_meta",
 ]
 
 # --- The drone's own map. The true grid uses core.FREE = 0 / core.WALL = 1; never mix the two encodings.
@@ -327,6 +331,46 @@ def exp_dir(name: str) -> Path:
 
 def scene_dir(name: str) -> Path:
     return OUTPUT_ROOT / "scenes" / name
+
+
+# --- Reproduction record. Every training run, measurement and scene folder gets a meta.json next to what it
+# made, so the same result can be made again elsewhere (docs/dev/00-rules.md, "산출물").
+
+def _git(*args: str) -> str:
+    try:
+        out = subprocess.run(["git", "-C", str(repo_root()), *args], capture_output=True, text=True, timeout=10)
+        return out.stdout.strip() if out.returncode == 0 else ""
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def run_meta(**extra) -> dict:
+    """Commit, dirty flag, command line, versions and machine; `extra` holds the run's own arguments and seeds."""
+    versions = {}
+    for mod in ("numpy", "gymnasium", "torch", "stable_baselines3", "sb3_contrib", "matplotlib"):
+        m = sys.modules.get(mod)
+        if m is not None:
+            versions[mod] = getattr(m, "__version__", "?")
+    return {
+        "commit": _git("rev-parse", "HEAD"),
+        "branch": _git("rev-parse", "--abbrev-ref", "HEAD"),
+        "dirty": bool(_git("status", "--porcelain", "--untracked-files=no")),
+        "command": " ".join(sys.argv),
+        "python": platform.python_version(),
+        "versions": versions,
+        "machine": {"platform": platform.platform(), "cpus": os.cpu_count()},
+        "time_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        **extra,
+    }
+
+
+def write_run_meta(directory: Path, **extra) -> Path:
+    """Write run_meta(**extra) to directory/meta.json (directory is created) and return the path."""
+    directory = Path(directory)
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / "meta.json"
+    path.write_text(json.dumps(run_meta(**extra), ensure_ascii=False, indent=2, default=str) + "\n")
+    return path
 
 
 # --- Names of evaluation records (docs/dev/02-contracts.md, section 9). One function so that dev2 (writes) and

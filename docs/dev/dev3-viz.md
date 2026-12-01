@@ -35,6 +35,7 @@
 - 판정 값은 다시 계산하지 않는다. `evaluate.summarize`(키 `SUMMARY_KEYS`)와 `evaluate.paired_verdict`(키 `VERDICT_KEYS`, 건물별 차이는 `diffs`)의 결과를 그린다. evaluate가 병합되기 전에는 그 키로 손으로 만든 dict로 시험한다.
 - 탐사율은 귀환 성공률과 함께 그린다.
 - 한글 글꼴을 13절의 순서로 찾는다. 깨지지 않는지 확인용 그림으로 본다.
+- 클라우드 컨테이너에는 한글 글꼴이 없다. 그래프를 만들기 전에 그 컨테이너에서 `apt-get install -y fonts-nanum`을 한다 (컨테이너가 새로 만들어지면 다시 한다). 글꼴을 찾지 못하면 경고만 내고 멈추지 않는다.
 
 ### 4. 3D 화면 `src/drone_rl/viewer.py`, `viewer_page.html`, `scripts/viewer.py` → **사용자 확인 뒤 병합**
 

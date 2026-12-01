@@ -92,8 +92,10 @@
 - 세션마다 컨테이너가 따로라서, 산출물은 git으로만 다른 세션에 건너간다. 그래서 `outputs/`를 추적한다 ([[15.cloud-sessions-and-tracked-outputs]], 결정 08을 대체).
 - 경로는 `contract`의 함수로만 만든다. `OUTPUT_ROOT`는 그 세션의 저장소 안 `outputs/`다.
 - 산출물을 만든 세션이 자기 브랜치에 커밋해 병합 요청에 넣는다. 다른 세션은 `develop`을 받아 쓴다.
-- **추적하지 않는 것** (`.gitignore`): 시험 학습의 체크포인트(`outputs/checkpoints/ppo_smoke_*/`), 확인용 그림(`outputs/scenes/dev3_check/`).
-- 파일 하나는 50MB를 넘지 않게 한다 (GitHub 한도 100MB). 체크포인트가 크면 dev1이 조율 세션에 알린다.
+- **학습, 측정, 평가, 장면에서 만든 것은 모두 추적한다.** 시험 학습(`ppo_smoke_*`)의 체크포인트와 확인용 그림(`dev3_check`)도 넣는다. 나중에 로컬에서 같은 결과를 다시 만들고 맞춰 보기 위해서다 ([[16.track-all-artifacts]]). 시험(`pytest`)이 `tmp_path`에 만드는 파일은 넣지 않는다.
+- **재현 기록**: 학습 run, 측정, 평가 기록, 장면 폴더마다 `contract.write_run_meta(폴더, **인자)`로 `meta.json`을 남긴다. 커밋, 변경 여부(`dirty`), 실행 명령, seed와 인자, 패키지 버전, CPU 수, 시각이 들어간다. **`dirty`가 `true`인 상태로 잰 결과는 쓰지 않는다** (커밋한 코드로 다시 잰다).
+- 오래 걸리는 학습은 체크포인트가 생길 때마다(`CHECKPOINT_PCTS`) 체크포인트, 학습 기록, `meta.json`을 커밋하고 push한다. 컨테이너가 회수돼도 남게 한다.
+- 파일 하나가 90MB를 넘으면 커밋하지 말고 조율 세션에 알린다 (GitHub 한도 100MB).
 - 실험의 결과 CSV와 그림은 조율 세션이 실험 폴더로도 복사해 결과 문서와 함께 둔다 (`docs/research/03.Experiments/EXP-NN_*/`).
 
 | 산출물 | 경로 함수 | 만드는 세션 → 쓰는 세션 |
