@@ -1,0 +1,36 @@
+{
+  "commit": "ef38a725c15f145a39f733337fc971cc6d499a94",
+  "branch": "feat/env-train",
+  "dirty": false,
+  "command": "scripts/train_ppo.py --run ppo_smoke_16 --stages 1 2 --total-steps 200000 --vec-env dummy --git-push",
+  "python": "3.12.3",
+  "versions": {
+    "numpy": "2.5.5",
+    "gymnasium": "1.4.0",
+    "torch": "2.15.0+cu132",
+    "stable_baselines3": "2.9.2",
+    "sb3_contrib": "2.9.2"
+  },
+  "machine": {
+    "platform": "Linux-6.18.44-fc-v880-x86_64-with-glibc2.39",
+    "cpus": 4
+  },
+  "time_utc": "2026-12-01T01:05:51+00:00",
+  "run": "ppo_smoke_16",
+  "stages": [
+    1,
+    2
+  ],
+  "total_steps": 200000,
+  "seed": 0,
+  "n_envs": 4,
+  "vec_env": "dummy",
+  "torch_threads": 2,
+  "settings": {
+    "gamma": 1.0,
+    "n_steps": 1024,
+    "batch_size": 256,
+    "n_epochs": 10,
+    "ent_coef": 0.01
+  }
+}
