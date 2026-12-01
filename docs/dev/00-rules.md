@@ -32,6 +32,8 @@
 | drone-dev2 | 기준선·평가·판정 | `feat/baseline-eval` | `docs/dev/dev2-baseline-eval.md` |
 | drone-dev3 | 화면·장면·그래프 | `feat/viz` | `docs/dev/dev3-viz.md` |
 | drone-orch | 조율·병합·공통 약속 | `develop` | 이 문서 |
+| drone-train-s0 | 32칸 본 학습 `ppo_curr_32`, 체크포인트 고르기, 관문 4 측정 | `feat/train-s0` | 조율 세션의 첫 메시지 ([[21.parallel-training-sessions]]) |
+| drone-train-s1 | 학습 seed 반복 `ppo_curr_32_s1` | `feat/train-s1` | 같다 |
 
 - 개발 세션은 조율 세션이 만든다. 저장소 `yunseob-dev/rl-drone-exploration`의 `develop`에서 시작해 자기 브랜치를 만들고, 첫 메시지로 지시문을 읽게 한다. 조율 세션의 세션 ID를 첫 메시지에 적는다.
 - 컨테이너는 쉬면 회수된다. **커밋하고 push하지 않은 것은 사라진다.** 작업 단위마다 커밋하고 자기 브랜치에 push한다.
@@ -55,7 +57,7 @@
 | `src/drone_rl/contract.py`, `src/drone_rl/rollout.py`, `src/drone_rl/fake_env.py`, `src/drone_rl/__init__.py` | 조율 세션 | 공통 약속. 바꿀 것이 있으면 메시지로 요청한다. `fake_env.py`는 환경이 병합되기 전에 쓰는 가짜 환경이다 |
 | `src/drone_rl/PROVENANCE.md` | 조율 세션 | 복사한 모듈의 출처. dev1은 `mapgen.py`를 바꾼 내용을 적는 줄만 더한다 |
 | `pyproject.toml`, `uv.lock`, `.gitignore`, `CLAUDE.md`, `README.md`, `HANDOFF.md` | 조율 세션 | 새 패키지가 필요하면 요청한다 (`uv.lock` 충돌 방지) |
-| `outputs/checkpoints/`, `outputs/logs/` | dev1 | 학습 산출물 |
+| `outputs/checkpoints/`, `outputs/logs/` | dev1 | 학습 산출물. 단 `ppo_curr_32`는 drone-train-s0, `ppo_curr_32_s1`은 drone-train-s1 (코드는 고치지 않는다) |
 | `outputs/eval/`, `outputs/exp/exp02_*`, `outputs/exp/exp03_*` | dev2 | 평가 기록, `EXP-02`·`EXP-03` 결과 |
 | `outputs/exp/exp01_*` | dev1 | `EXP-01` 결과 |
 | `outputs/scenes/` | dev3 | 장면, 그래프 |
