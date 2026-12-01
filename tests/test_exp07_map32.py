@@ -1,4 +1,4 @@
-"""scripts/exp07_map32.py (EXP-07 evaluation): gate 1 and checkpoint choice logic, and an end-to-end run with the
+"""scripts/exp07_map32.py (EXP-07 evaluation after training): checkpoint choice logic, and an end-to-end run with the
 sel_32 checkpoints on training-seed buildings (never val, hyp or eval here)."""
 from __future__ import annotations
 
@@ -28,19 +28,6 @@ def row(policy, level, eff, diff, ret=1.0, agree=None, p0diff=None):
             "diff_vs_gainlos_mean": diff, "pred_patch_agree": agree, "diff_vs_p000_mean": p0diff}
 
 
-def test_gate1_rows(m7):
-    tight = m7.TIGHT
-    ok = [row("ppo:r:0", lv, 0.5, 0.03, agree=0.97) for lv in tight]
-    assert m7.gate1(ok, "r")["row"] == 1
-    low = [row("ppo:r:0", lv, 0.5, 0.01, agree=0.97) for lv in tight]
-    assert m7.gate1(low, "r")["row"] == 2
-    bad_return = [row("ppo:r:0", lv, 0.5, 0.03, ret=0.98 if lv == "L0.25" else 1.0, agree=0.97) for lv in tight]
-    assert m7.gate1(bad_return, "r")["row"] == 0
-    bad_agree = [row("ppo:r:0", lv, 0.5, 0.03, agree=0.9 if lv == "L0.125" else 0.97) for lv in tight]
-    assert m7.gate1(bad_agree, "r")["row"] == 0
-    assert m7.gate1(ok, "r")["tight_mean_diff_vs_gainlos"] == pytest.approx(0.03)
-
-
 def test_choice_takes_the_best_and_ties_to_the_larger_pct(m7):
     rows = []
     for p, eff in ((0, 0.6), (25, 0.7), (50, 0.7), (100, 0.65)):
@@ -64,15 +51,19 @@ def test_end_to_end_with_sel32_on_training_seeds(m7, monkeypatch, tmp_path):
     monkeypatch.setattr(c, "OUTPUT_ROOT", tmp_path)
     monkeypatch.setitem(c.SEED_SETS, "val", (100, 101))  # training seeds stand in for val
     monkeypatch.setattr(m7, "PREDICTOR", str(repo_root() / m7.PREDICTOR))
-    for lv in m7.TIGHT:
+    monkeypatch.setattr(m7, "LEVELS", ("L0.25", "L0.625", "L1.0"))  # the choice levels only, to keep it short
+    monkeypatch.setattr(m7, "PCTS", (0, 100))
+    for lv in m7.LEVELS:
         ev.evaluate("gainlos", "stage4", "val", lv)
         ev.evaluate("hl_first_b", "stage4", "val", lv)
-    assert m7.main(["--run", "sel_32", "--gate1", "--evaluate", "--summary", "--workers", "1"]) == 0
-    meta = json.loads((c.exp_dir(m7.EXP) / "meta_sel_32_gate1.json").read_text())
-    res = meta["result"]
-    assert set(res["pred_patch_agree"]) == set(m7.TIGHT) and res["returns_all_1"] is True
-    ch = json.loads(m7.choices_path("ppo:sel_32:0", "L0.25").read_text())
-    assert ch["observed"] and 0 <= ch["slot0_rate"] <= 1 and len(ch["decisions_per_episode"]) == 2
+    assert m7.main(["--run", "sel_32", "--evaluate", "--summary", "--workers", "1"]) == 0
+    meta = json.loads((c.exp_dir(m7.EXP) / "meta_sel_32.json").read_text())
+    ch = meta["result"]["choice"]
+    assert ch["chosen_pct"] in (0, 100) and set(ch["chosen_return_rates"]) == set(m7.LEVELS)
+    choices = json.loads(m7.choices_path("ppo:sel_32:0", "L0.25").read_text())
+    assert choices["observed"] and choices["slot0_rate"] == 1.0  # sel_32's 0% imitates slot 0
+    assert choices["pred_patch_agree"] is not None and len(choices["decisions_per_episode"]) == 2
+    assert json.loads(m7.choices_path("ppo:sel_32:100", "L0.25").read_text())["pred_patch_agree"] is None
     # the rolled records equal ordinary evaluation (deterministic policy)
     again = ev.run_batch("ppo:sel_32:0", "stage4", "val", "L0.25")
     assert [r.actions for r in again] == [r.actions for r in ev.load_records(m7.name("ppo:sel_32:0", "L0.25"))]
