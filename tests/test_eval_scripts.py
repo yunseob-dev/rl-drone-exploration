@@ -1,7 +1,10 @@
 """scripts/eval_policy.py and scripts/eval_summary.py (dev2), on the stand-ins of test_evaluate.py."""
 from __future__ import annotations
 
+import csv
 import importlib.util
+import io
+import json
 
 import pytest
 
@@ -52,3 +55,54 @@ def test_eval_summary_prints_one_row_per_name(capsys):
     lines = capsys.readouterr().out.strip().splitlines()
     assert len(lines) == 3 and lines[0].startswith("name")
     assert lines[1].startswith("nearest_stage2_val_L0500") and " 10 " in lines[1]
+
+
+def fake_load_policy(calls):
+    """Stands in for ppo.load_policy: a 'stochastic' policy draws from torch's global generator, like
+    model.predict(..., deterministic=False); a deterministic one takes the first legal action."""
+    import torch
+
+    def load(path, **kw):
+        calls.append(kw)
+        stochastic = kw.get("deterministic", True) is False
+
+        def policy(obs, mask, state):
+            legal = [a for a in range(len(mask)) if mask[a]]
+            return legal[int(torch.randint(len(legal), (1,)))] if stochastic else legal[0]
+        return policy
+    return load
+
+
+def test_stochastic_diagnostic_is_reproducible_and_kept_apart(monkeypatch, capsys):
+    import drone_rl.ppo as ppo
+
+    calls = []
+    monkeypatch.setattr(ppo, "load_policy", fake_load_policy(calls))
+    mod = load("eval_policy")
+    args = ["--policy", "ppo:p_16:100", "--family", "stage2", "--seeds", "val", "--battery", "L0.5", "--reps", "2",
+            "--stochastic"]
+    assert mod.main(args) == 0
+    name = "p_16_p100_stage2_val_L0500"
+    path = c.OUTPUT_ROOT / "eval_diag" / "stochastic" / name / "records.csv"
+    first = path.read_text()
+    assert calls == [{"deterministic": False}]
+    assert not c.eval_records_path(name).exists()  # never where a verdict reads
+    meta = json.loads((path.parent / "meta.json").read_text())
+    assert meta["stochastic"] is True and meta["reps"] == 2
+    assert mod.main(args) == 0
+    recs = [c.EpisodeRecord.from_row(r) for r in csv.DictReader(path.open())]
+    again = [c.EpisodeRecord.from_row(r) for r in csv.DictReader(io.StringIO(first))]
+    assert [r.actions for r in recs] == [r.actions for r in again]  # same torch seeds, same episodes
+    assert recs[0].actions != recs[1].actions  # rep 0 and rep 1 of one building differ
+    assert "stochastic, diagnostic" in capsys.readouterr().out
+
+
+def test_deterministic_default_is_unchanged(monkeypatch):
+    import drone_rl.ppo as ppo
+
+    calls = []
+    monkeypatch.setattr(ppo, "load_policy", fake_load_policy(calls))
+    load("eval_policy").main(["--policy", "ppo:p_16:100", "--family", "stage2", "--seeds", "val", "--battery", "L0.5"])
+    assert calls and all(kw == {} for kw in calls)  # load_policy(path) exactly as before
+    assert c.eval_records_path("p_16_p100_stage2_val_L0500").exists()
+    assert not (c.OUTPUT_ROOT / "eval_diag").exists()

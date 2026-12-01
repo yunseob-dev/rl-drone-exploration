@@ -1,0 +1,28 @@
+{
+  "commit": "be7232dac499207e0d60efb130876b741501ba06",
+  "branch": "feat/baseline-eval",
+  "dirty": false,
+  "command": "scripts/eval_policy.py --policy ppo:ppo_curr16x_16:100 --family stage2 --seeds val --battery L1.5 --reps 3 --stochastic",
+  "python": "3.12.3",
+  "versions": {
+    "numpy": "2.5.5",
+    "gymnasium": "1.4.0",
+    "torch": "2.15.0+cu132",
+    "stable_baselines3": "2.9.2",
+    "sb3_contrib": "2.9.2"
+  },
+  "machine": {
+    "platform": "Linux-6.18.44-fc-v1045-x86_64-with-glibc2.39",
+    "cpus": 4
+  },
+  "time_utc": "2026-12-01T06:35:20+00:00",
+  "policy": "ppo:ppo_curr16x_16:100",
+  "family": "stage2",
+  "seedset": "val",
+  "battery": "L1.5",
+  "reps": 3,
+  "name": "ppo_curr16x_16_p100_stage2_val_L1500",
+  "stochastic": true,
+  "torch_seed": "building.seed * 1000 + rep",
+  "diagnostic": true
+}
