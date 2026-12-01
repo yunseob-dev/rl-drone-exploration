@@ -95,7 +95,7 @@ def test_vec_by_hand():
     env = DroneExploreEnv()
     obs, _ = env.reset(options={"building": FIX, "battery": 30})
     seen = np.count_nonzero(env.state().known) / FIX.grid.size
-    np.testing.assert_allclose(obs["vec"], [30 / 256, 0, 0, 0, 0, 30 / 256, 0, seen], rtol=1e-6)
+    np.testing.assert_allclose(obs["vec"], [30 / c.BATTERY_NORM, 0, 0, 0, 0, 30 / c.BATTERY_NORM, 0, seen], rtol=1e-6)
     obs, *_ = env.step(3)  # x + 1
     obs, *_ = env.step(4)  # up
     seen = np.count_nonzero(env.state().known) / FIX.grid.size
