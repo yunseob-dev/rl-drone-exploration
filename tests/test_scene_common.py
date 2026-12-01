@@ -6,6 +6,7 @@ import pytest
 from drone_rl import contract as c
 
 sys.path.insert(0, str(c.repo_root() / "scripts"))
+sys.path.insert(0, str(c.repo_root() / "tests"))
 import scene_common as sc  # noqa: E402
 
 
@@ -98,3 +99,31 @@ def test_still_steps():
 
     assert s11.still_steps([3, 5, 40, 41, 90], 99) == [3, 40, 90]
     assert s11.still_steps([3, 5], 99) == [3]
+
+
+def test_pair_scene_videos_share_frame_count(tmp_path):
+    """Both 3D panels get the same number of frames (the shorter episode holds its end), so the turning camera
+    shows the same angle in both panels of the side-by-side video."""
+    import imageio.v2 as iio2
+    import test_record_viewer as trv
+
+    if not trv._chromium_ok():
+        pytest.skip("no Chromium for playwright")
+    from drone_rl.env import DroneExploreEnv
+    from drone_rl.evaluate import make_policy, to_record
+    from drone_rl.rollout import random_policy, run_episode
+
+    b = c.fixture_building()
+    long_tr = run_episode(DroneExploreEnv(), make_policy("nearest"), b, 8)  # 8 moves
+    short_tr = run_episode(DroneExploreEnv(), random_policy(4), b, 8)  # lands after 2 moves
+    recs = {lab: to_record(tr, method=m, run=m, pct=None, family="fixture", level=None, rep=0,
+                           sensor_radius=c.SENSOR_RADIUS)
+            for lab, tr, m in (("a", long_tr, "nearest"), ("b", short_tr, "random"))}
+    assert len(long_tr.cells) > len(short_tr.cells)
+    sc.pair_scene(tmp_path, "p_", recs, title="fixture  B8", fake=True, traces={"a": long_tr, "b": short_tr},
+                  video_options={"width": 320, "height": 240, "hold": 0.0})
+    counts = []
+    for lab in ("a", "b"):
+        with iio2.get_reader(tmp_path / f"p_{lab}_3d" / f"p_{lab}_3d.mp4") as r:
+            counts.append(r.count_frames())
+    assert counts[0] == counts[1] == max(len(long_tr.cells), len(short_tr.cells))
