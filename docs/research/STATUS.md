@@ -60,7 +60,7 @@
 | 19 | `03.Experiments/` | `EXP-01_env-speed-and-3d-check/` | 환경 속도, 높이의 뜻 | 측정 끝, 결과 문서 있음 (2026-12-01). 관문 1 통과 |
 | 20 | `03.Experiments/` | `EXP-02_baseline-headroom/` | 규칙 기반 탐사가 어디까지 하는가 | 측정 끝, 결과 문서 있음 (2026-12-01). 관문 2 통과 |
 | 21 | `03.Experiments/` | `EXP-03_rl-vs-frontier/00_실험_설계.md` | 가설 판정 | 판정 기준 고정 (2026-12-01). 측정 전 |
-| 21a | `03.Experiments/` | `EXP-04_candidate-ceiling-and-tight-training/00_실험_설계.md` | 진단: 후보 8개 안의 천장, 빠듯한 배터리로 16칸 재학습 | 읽는 기준 고정 (2026-12-01). 측정 전 |
+| 21a | `03.Experiments/` | `EXP-04_candidate-ceiling-and-tight-training/00_실험_설계.md` | 진단: 후보 8개 안의 천장, 빠듯한 배터리로 16칸 재학습 | 측정 끝, 결과 문서 있음 (2026-12-01). 천장: 32칸 L0.25 `oracle_cand8` − `gainlos` +5.64%p ("넘을 자리가 있다"). 재학습: `hl_tight_16` 귀환 0.98~1.00이지만 유효 탐사율이 `gainlos`보다 7~10%p 낮음 ("배터리 분포가 원인의 일부"). 다음 방향은 drone-rnd 검토 뒤 사용자 결정 |
 
 ### `docs/dev/` (과정 층)
 
