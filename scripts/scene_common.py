@@ -22,7 +22,8 @@ from drone_rl.rollout import replay, run_episode
 
 FAMILY = "stage4"
 TIGHT_LEVELS = ("L0.125", "L0.25", "L0.375")  # decision 18: the tight levels of EXP-03, each judged on its own
-TIGHT_DEFAULT = TIGHT_LEVELS[0]  # video-plan.md: when there are several tight levels, scenes use the lowest
+SCENE_LEVEL = "L0.25"  # decision 19: scene battery level (largest headroom); TIGHT_LEVELS stay for the graphs
+TIGHT_DEFAULT = SCENE_LEVEL
 SCENE_SEEDSET = "val"  # scenes 1-4 use the smallest validation seed
 HYP_SEEDSET = "hyp"
 FAKE_SEEDS = tuple(range(100, 104))  # training-range seeds for --fake stand-in records
@@ -194,4 +195,4 @@ def tag(title: str, fake: bool) -> str:
 def add_common_args(ap) -> None:
     ap.add_argument("--fake", action="store_true",
                     help="stand-in data from rule-based methods; writes under scene_dir('dev3_check') only")
-    ap.add_argument("--battery", default=TIGHT_DEFAULT, help=f"tight battery level (EXP-03); default {TIGHT_DEFAULT}")
+    ap.add_argument("--battery", default=TIGHT_DEFAULT, help=f"scene battery level (decision 19); default {TIGHT_DEFAULT}")
