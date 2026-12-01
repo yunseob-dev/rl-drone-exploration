@@ -17,6 +17,7 @@ from drone_rl.rollout import run_episode
 OUT = c.scene_dir("dev3_check")
 LEVELS = (0.5, 1.0, 1.5)
 METHODS = ("random", "nearest", "gain")
+BIG = "stage4:100"
 
 
 def main() -> None:
@@ -34,6 +35,18 @@ def main() -> None:
     record.write_gif(sbs, OUT / "sbs.gif")
     record.write_still(sbs[-1], OUT / "sbs_last.png")
     viewer.write_html(near, OUT / "viewer_fixture.html", title="nearest  fixture 8x8x4  L1.0 (확인용)")
+
+    # A real 32x32x6 building from the training seed range (scene seeds come later from video-plan.md rules).
+    from drone_rl.evaluate import parse_battery, parse_building_spec
+
+    big = parse_building_spec(BIG)
+    bat, _ = parse_battery("L0.5", big)
+    tr = run_episode(env, make_policy("nearest"), big, bat)
+    frames = record.trace_frames(tr, title=f"nearest  {BIG}  L0.5")
+    record.write_gif(frames, OUT / "top_stage4_100.gif")
+    record.write_still(frames[-1], OUT / "top_stage4_100_last.png")
+    record.write_still(record.trace_frames(tr, view="layers")[-1], OUT / "layers_stage4_100_last.png")
+    viewer.write_html(tr, OUT / "viewer_stage4_100.html", title=f"nearest  {BIG}  L0.5 (확인용)")
 
     # Graphs from episodes on the one fixture building at several battery levels (not a measurement: one building).
     recs = {}
@@ -59,7 +72,7 @@ def main() -> None:
     plots.paired_bars(fake).savefig(OUT / "g2_fake.png", dpi=80)
 
     c.write_run_meta(OUT, purpose="dev3 check pictures (not a scene)", building="fixture", env="DroneExploreEnv",
-                     battery="L1.0", policies=["nearest", "random:1"], graph_levels=list(LEVELS),
+                     battery="L1.0", big_building=BIG, big_battery="L0.5", policies=["nearest", "random:1"], graph_levels=list(LEVELS),
                      graph_methods=list(METHODS), fake=["g2_fake.png (hand-made verdict)"])
     print(OUT)
 

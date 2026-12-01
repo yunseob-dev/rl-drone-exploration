@@ -52,3 +52,17 @@ def test_server_listens_on_localhost_only():
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_viewer_script_writes_html(tmp_path):
+    import runpy
+    import sys
+
+    out = tmp_path / "v.html"
+    argv = sys.argv
+    sys.argv = ["viewer.py", "--policy", "nearest", "--building", "fixture", "--battery", "L1.0", "--out", str(out)]
+    try:
+        runpy.run_path(str(c.repo_root() / "scripts" / "viewer.py"), run_name="__main__")
+    finally:
+        sys.argv = argv
+    assert out.exists() and '"steps":' in out.read_text(encoding="utf-8")
