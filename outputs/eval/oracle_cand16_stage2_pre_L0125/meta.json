@@ -1,0 +1,25 @@
+{
+  "commit": "710dda622688d1dd8eb8599ec3929330e905bafe",
+  "branch": "feat/baseline-eval",
+  "dirty": false,
+  "command": "scripts/measure_ceiling.py --workers 4 --methods oracle_cand16",
+  "python": "3.12.3",
+  "versions": {
+    "numpy": "2.5.5"
+  },
+  "machine": {
+    "platform": "Linux-6.18.44-fc-v1045-x86_64-with-glibc2.39",
+    "cpus": 4
+  },
+  "time_utc": "2026-12-01T11:21:12+00:00",
+  "policy": "oracle_cand16",
+  "family": "stage2",
+  "seedset": "pre",
+  "battery": "L0.125",
+  "reps": 1,
+  "sensor_radius": 6,
+  "name": "oracle_cand16_stage2_pre_L0125",
+  "workers": 4,
+  "c_battery": 0.6247,
+  "experiment": "exp04_candidate-ceiling-and-tight-training"
+}

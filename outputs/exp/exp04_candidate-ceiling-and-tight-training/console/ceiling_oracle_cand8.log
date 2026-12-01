@@ -1,0 +1,6 @@
+stage4 L0.125 oracle_cand8: eff 0.3622 return 1.000 | vs gainlos +0.0313 [+0.0224, +0.0403] W/L/T 136/64/0 | vs oracle -0.0605 [-0.0688, -0.0521]
+stage4 L0.25 oracle_cand8: eff 0.6904 return 1.000 | vs gainlos +0.0564 [+0.0374, +0.0754] W/L/T 148/52/0 | vs oracle -0.1643 [-0.1829, -0.1457]
+stage4 L0.375 oracle_cand8: eff 0.8587 return 1.000 | vs gainlos -0.0163 [-0.0403, +0.0078] W/L/T 126/73/1 | vs oracle -0.1050 [-0.1287, -0.0813]
+stage2 L0.125 oracle_cand8: eff 0.4743 return 1.000 | vs gainlos +0.0358 [+0.0256, +0.0459] W/L/T 107/41/52 | vs oracle -0.0348 [-0.0417, -0.0278]
+stage2 L0.25 oracle_cand8: eff 0.7889 return 1.000 | vs gainlos +0.0430 [+0.0315, +0.0546] W/L/T 134/59/7 | vs oracle -0.0556 [-0.0637, -0.0475]
+stage2 L0.375 oracle_cand8: eff 0.9256 return 1.000 | vs gainlos +0.0242 [+0.0165, +0.0319] W/L/T 125/72/3 | vs oracle -0.0321 [-0.0367, -0.0275]

@@ -84,7 +84,8 @@ PRE_SEEDS = tuple(range(4_000_000, 4_000_200))  # pre-study measurements (EXP-01
 SEED_SETS = {"eval": EVAL_SEEDS, "val": VAL_SEEDS, "hyp": HYP_SEEDS, "hypx": HYP_SEEDS_EXTRA, "pre": PRE_SEEDS}
 
 FAIL_BATTERY_OUT = "battery_out"
-METHODS = ("random", "nearest", "gain", "gainlos", "oracle", "ppo", "ppo+shield")  # "ppo" = high-level policy (decision 24)
+METHODS = ("random", "nearest", "gain", "gainlos", "oracle", "ppo", "ppo+shield", "oracle_cand8", "oracle_cand16")
+# "ppo" = high-level policy (decision 24). "oracle_cand<K>": EXP-04 diagnostic, oracle score restricted to the K candidates
 
 
 @dataclass(frozen=True, eq=False)
