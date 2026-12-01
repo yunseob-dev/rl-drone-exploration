@@ -510,7 +510,8 @@ class HLFirst:
     candidates(k=SEL_K)), home when there is none, moved by the high-level macro rule.
 
     redecide "A": decide when the target is reached or no longer a frontier cell (12b). "B": also after every move
-    that revealed a cell. A return is never reconsidered. No state is kept across episodes (reset at steps == 0).
+    that revealed a cell. A return is never reconsidered. The rule is macro.MacroController(n_cand=SEL_K, redecide),
+    the same controller SelectEnv uses. No state is kept across episodes (reset at steps == 0).
     """
 
     needs_truth = False
@@ -522,13 +523,11 @@ class HLFirst:
         self.table = ray_table(SENSOR_RADIUS if sensor_radius is None else int(sensor_radius))
         from .macro import MacroController  # macro imports this module: import it here, not at the top
 
-        self.macro = MacroController()
+        self.macro = MacroController(n_cand=SEL_K, redecide=redecide)  # the 12c rule; return number = SEL_K
         self.decisions = 0  # decisions in the current episode (EXP-05 reports decisions per episode)
 
     def needs_decision(self, state: ExploreState) -> bool:
-        if self.macro.needs_decision(state):
-            return True
-        return self.redecide == "B" and self.macro.mode == "cand" and revealed_last_step(state)
+        return self.macro.needs_decision(state)
 
     def __call__(self, obs, mask, state: ExploreState) -> int:
         if state.steps == 0:
@@ -537,12 +536,7 @@ class HLFirst:
         if self.needs_decision(state):
             cand = candidates(state, k=SEL_K, table=self.table, shield=True)
             self.decisions += 1
-            if len(cand.cells):
-                # slot 0 only, handed over as the controller's slot 0 (its return number would collide otherwise)
-                one = Candidates(*(arr[:1] for arr in (cand.cells, cand.p, cand.h, cand.los_gain, cand.ball_gain)))
-                self.macro.start(0, one)
-            else:
-                self.macro.start(A_RETURN, cand)
+            self.macro.start(0 if len(cand.cells) else SEL_A_RETURN, cand)
         return self.macro.next_action(state)
 
 
