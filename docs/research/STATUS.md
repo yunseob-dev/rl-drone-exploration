@@ -60,6 +60,7 @@
 | 19 | `03.Experiments/` | `EXP-01_env-speed-and-3d-check/` | 환경 속도, 높이의 뜻 | 측정 끝, 결과 문서 있음 (2026-12-01). 관문 1 통과 |
 | 20 | `03.Experiments/` | `EXP-02_baseline-headroom/` | 규칙 기반 탐사가 어디까지 하는가 | 측정 끝, 결과 문서 있음 (2026-12-01). 관문 2 통과 |
 | 21 | `03.Experiments/` | `EXP-03_rl-vs-frontier/00_실험_설계.md` | 가설 판정 | 판정 기준 고정 (2026-12-01). 측정 전 |
+| 21a | `03.Experiments/` | `EXP-04_candidate-ceiling-and-tight-training/00_실험_설계.md` | 진단: 후보 8개 안의 천장, 빠듯한 배터리로 16칸 재학습 | 읽는 기준 고정 (2026-12-01). 측정 전 |
 
 ### `docs/dev/` (과정 층)
 
