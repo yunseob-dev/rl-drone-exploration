@@ -1,0 +1,9 @@
+=== levels --family stage4
+WARNING: tracked files differ from the commit (dirty); results measured this way are not used
+stage4 L0.125: nearest 0.2057  gain 0.2740  gainlos 0.3308  strongest gainlos  headroom 0.0918 [0.0825, 0.1011]  oracle below rule on 6/200 buildings
+stage4 L0.25: nearest 0.3324  gain 0.5013  gainlos 0.6339  strongest gainlos  headroom 0.2207 [0.2047, 0.2367]  oracle below rule on 3/200 buildings
+stage4 L0.375: nearest 0.4620  gain 0.7192  gainlos 0.8749  strongest gainlos  headroom 0.0887 [0.0786, 0.0988]  oracle below rule on 4/200 buildings
+stage4 L0.5: nearest 0.5822  gain 0.8680  gainlos 0.9603  strongest gainlos  headroom 0.0309 [0.0268, 0.0349]  oracle below rule on 8/200 buildings
+stage4 L0.75: nearest 0.7940  gain 0.9770  gainlos 0.9955  strongest gainlos  headroom 0.0044 [0.0036, 0.0052]  oracle below rule on 2/200 buildings
+stage4 L1: nearest 0.9417  gain 0.9968  gainlos 0.9994  strongest gainlos  headroom 0.0006 [0.0005, 0.0007]  oracle below rule on 0/200 buildings
+stage4 L1.5: nearest 1.0000  gain 1.0000  gainlos 1.0000  strongest nearest  headroom 0.0000 [0.0000, 0.0000]  oracle below rule on 0/200 buildings
