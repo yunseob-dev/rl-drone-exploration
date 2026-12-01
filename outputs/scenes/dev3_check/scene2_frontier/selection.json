@@ -1,0 +1,14 @@
+{
+  "rule": "same building and battery as scene 1, nearest",
+  "chosen": {
+    "policy": "nearest",
+    "building": "stage4:100",
+    "battery": "L0.5"
+  },
+  "n_match": 1,
+  "n_total": 1,
+  "fake": true,
+  "steps": 228,
+  "coverage": 0.41556909770001965,
+  "success": true
+}

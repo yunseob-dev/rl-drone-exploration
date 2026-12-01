@@ -1,0 +1,43 @@
+{
+  "rule": "per stage: smallest validation seed, middle of the stage's levels, chosen policy",
+  "chosen": {
+    "policy": "nearest",
+    "stages": [
+      {
+        "stage": 1,
+        "building": "stage1:100",
+        "battery": "L1.5",
+        "steps": 100,
+        "coverage": 1.0,
+        "success": true
+      },
+      {
+        "stage": 2,
+        "building": "stage2:100",
+        "battery": "L1",
+        "steps": 116,
+        "coverage": 0.9579545454545455,
+        "success": true
+      },
+      {
+        "stage": 3,
+        "building": "stage3:100",
+        "battery": "L1.25",
+        "steps": 564,
+        "coverage": 0.8472577157460193,
+        "success": true
+      },
+      {
+        "stage": 4,
+        "building": "stage4:100",
+        "battery": "L0.625",
+        "steps": 284,
+        "coverage": 0.4428936504816198,
+        "success": true
+      }
+    ]
+  },
+  "n_match": 4,
+  "n_total": 4,
+  "fake": true
+}

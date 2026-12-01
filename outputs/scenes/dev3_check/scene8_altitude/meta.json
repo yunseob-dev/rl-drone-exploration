@@ -1,0 +1,20 @@
+{
+  "commit": "b85f22fec7224e34d57acec17d3a05317ecb032b",
+  "branch": "feat/viz",
+  "dirty": false,
+  "command": "scripts/scene8_altitude.py --fake",
+  "python": "3.12.3",
+  "versions": {
+    "numpy": "2.5.5",
+    "gymnasium": "1.4.0"
+  },
+  "machine": {
+    "platform": "Linux-6.18.44-fc-v880-x86_64-with-glibc2.39",
+    "cpus": 4
+  },
+  "time_utc": "2026-12-01T01:10:58+00:00",
+  "fake": true,
+  "scene": "scene8_altitude",
+  "policy": "FAKE:gain",
+  "battery": "L0.5"
+}

@@ -1,0 +1,21 @@
+{
+  "commit": "b85f22fec7224e34d57acec17d3a05317ecb032b",
+  "branch": "feat/viz",
+  "dirty": false,
+  "command": "scripts/scene2_frontier.py --fake",
+  "python": "3.12.3",
+  "versions": {
+    "numpy": "2.5.5",
+    "gymnasium": "1.4.0"
+  },
+  "machine": {
+    "platform": "Linux-6.18.44-fc-v880-x86_64-with-glibc2.39",
+    "cpus": 4
+  },
+  "time_utc": "2026-12-01T01:07:35+00:00",
+  "fake": true,
+  "scene": "scene2_frontier",
+  "policy": "nearest",
+  "building": "stage4:100",
+  "battery": "L0.5"
+}

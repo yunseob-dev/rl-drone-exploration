@@ -1,0 +1,29 @@
+{
+  "rule": "all records of the named sets; no choosing",
+  "chosen": {
+    "policy": "FAKE:gain",
+    "rule": "nearest",
+    "tight": "L0.5",
+    "levels": [
+      "L0.25",
+      "L0.5",
+      "L1.0"
+    ],
+    "run": null,
+    "exp02_levels": "L0.25,L0.5,L1.0"
+  },
+  "n_match": null,
+  "n_total": null,
+  "fake": true,
+  "verdict": {
+    "n": 4,
+    "mean_policy": 0.6813558753594828,
+    "mean_rule": 0.47850705244544967,
+    "mean_diff": 0.2028488229140331,
+    "n_pos": 3,
+    "n_neg": 1,
+    "n_tie": 0,
+    "p": 0.625,
+    "verdict": "deferred"
+  }
+}

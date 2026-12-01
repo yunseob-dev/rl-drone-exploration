@@ -1,0 +1,15 @@
+{
+  "rule": "paired diff (policy - strong rule) closest to the median; ties -> smaller seed",
+  "chosen": {
+    "policy": "FAKE:gain",
+    "rule": "nearest",
+    "building": "stage4:101",
+    "battery": "L0.5",
+    "diff": 0.379343444039163,
+    "median": 0.22573667670236097
+  },
+  "n_match": 2,
+  "n_total": 4,
+  "fake": true,
+  "n_match_means": "buildings equally close to the median"
+}

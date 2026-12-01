@@ -1,0 +1,26 @@
+{
+  "rule": "policy battery_out episodes, smallest seed first, 2",
+  "chosen": {
+    "policy": "FAKE:random_policy",
+    "battery": "L0.5",
+    "episodes": [
+      {
+        "building": "stage4:101",
+        "steps": 230,
+        "coverage": 0.12689575734306008,
+        "returning_at_end": true,
+        "neg_margin_step": 222
+      },
+      {
+        "building": "stage4:102",
+        "steps": 233,
+        "coverage": 0.21749136939010358,
+        "returning_at_end": false,
+        "neg_margin_step": 224
+      }
+    ]
+  },
+  "n_match": 3,
+  "n_total": 4,
+  "fake": true
+}
