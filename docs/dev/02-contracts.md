@@ -462,6 +462,7 @@ sign_test_p(n_pos, n_neg) -> float      # 양쪽 꼬리 정확 이항 검정
   - 돌려주는 키는 `contract.VERDICT_KEYS`다: `n`, `mean_policy`, `mean_rule`, `mean_diff`, `n_pos`, `n_neg`, `n_tie`, `p = sign_test_p(n_pos, n_neg)`, `verdict`, `diffs`(`[(seed, d), …]`, seed 순서). 그래프 2는 `diffs`를 그린다.
   - `verdict`: `conditions`에 `False`가 하나라도 있으면 `"undecidable"`. 아니면 `mean_diff ≤ 0`이면 `"rejected"`, `mean_diff ≥ min_diff`이고 `n_pos > n_neg`이고 `p < alpha`면 `"supported"`, 나머지는 `"deferred"`.
   - 추가 표본으로 다시 잴지는 함수가 아니라 `scripts/verdict.py`가 정한다 (`EXP-03` 10.1).
+  - `scripts/verdict.py`(dev2)는 판정 수준 `L0.125`·`L0.25`·`L0.375`와 곡선 수준 `L0.5`·`L0.75`·`L1.0`을 기본으로 굴린다. `verdict.json`에는 `EXP-03` 9절 7번의 구조 외에 `criteria`, `conditions.sources`, `curve`(곡선 수준의 기록 이름 목록)가 더 들어간다. `EXP-03` 설계 문서는 고정돼 고치지 않으므로 여기에 적는다.
 - `conditions`: `{"headroom_ok": bool, "policy_return_ok": bool, "rule_return_ok": bool}`. `None`이면 조건을 보지 않는다. 값은 함수가 재지 않고 `verdict.py`가 넣는다 (`EXP-03` 10.2).
 - `sign_test_p(n_pos, n_neg)`: `n = n_pos + n_neg`, `k = min(n_pos, n_neg)`일 때 `min(1, 2 × Σ_{i ≤ k} C(n, i) / 2ⁿ)`. `n = 0`이면 1.0.
 - 판정 규칙은 `docs/research/03.Experiments/EXP-03_rl-vs-frontier/00_실험_설계.md`의 10절과 같다. 숫자(`min_diff`, `alpha`)는 그 문서가 고정되면 여기 기본값을 맞춘다.
