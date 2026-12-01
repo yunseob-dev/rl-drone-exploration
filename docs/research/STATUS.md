@@ -10,7 +10,7 @@
 |---|---|---|---|---|
 | 1 | 저장소 준비 | 배관 저장소에서 건물 생성기와 3D A\* 모듈 5개 복사, 시험 1개 | ✅ | `src/drone_rl/PROVENANCE.md`, `uv run pytest -q` 1개 통과 (2026-11-30) |
 | 2 | 문서 구조 | `docs/research/`(지식 층)와 `docs/dev/`(과정 층) | ✅ | [[02.docs-structure]] |
-| 3 | 연구 정의 | 정의 문서 5개, 조사 문서 4개, 결정 문서 17개, 실험 설계 3개 | 🟡 | 초안 작성 끝, 핵심 결정 4개 확정 (2026-11-30). 숫자는 측정 전이라 초안이다 |
+| 3 | 연구 정의 | 정의 문서 5개, 조사 문서 4개, 결정 문서 18개, 실험 설계 3개 | 🟡 | 초안 작성 끝, 핵심 결정 4개 확정 (2026-11-30). 숫자는 측정 전이라 초안이다 |
 | 4 | 개발 기획 | 개발 규칙, 아키텍처, 공통 약속, 흐름, 시험 계획, 작업 계획, 세션 지시문 3개 | 🟡 | `docs/dev/` 문서 9개 작성, 독립 검토(서브에이전트 6개, 발견 39개: 심각 3 / 중요 29 / 사소 7)를 반영 (2026-11-30, `docs/dev/review/261201_dev-docs-review.md`). 사용자 확인 전이다 |
 | 5 | 공통 약속 코드 | `contract.py`, `rollout.py`, `fake_env.py`, `scripts/progress.py`, 의존성 추가, 클라우드 개발 세션 3개 | ✅ | 코드와 시험 29개 통과 (2026-11-30). 클라우드 개발 세션 3개를 만들어 시작시킴 (2026-12-01, Opus) |
 | 6 | 환경 구현과 착수 전 측정 | 센서, 귀환 거리, 환경, 건물 생성기, 규칙 기반 탐사, 평가 도구. 환경 속도와 넘을 여지 측정 | 🔵 | `EXP-01_env-speed-and-3d-check`, `EXP-02_baseline-headroom` (설계 초안) |
@@ -49,10 +49,11 @@
 | 18f | `02.Decisions/` | [[15.cloud-sessions-and-tracked-outputs]] | 클라우드 세션으로 개발하고 `outputs/`를 추적한다. 07의 2번과 08을 대체 | 구현 장소는 사용자가 정함, 운영 방식은 조율 세션이 정함 |
 | 18g | `02.Decisions/` | [[16.track-all-artifacts]] | 산출물을 모두 추적하고 `meta.json`으로 재현 기록을 남긴다. 15의 "추적하지 않는 것"을 대체 | 사용자가 정함 (재현 기록 방식은 조율 세션) |
 | 18h | `02.Decisions/` | [[17.keep-3d-definition-after-exp01]] | EXP-01에서 높이가 시야에 영향이 없었지만 3D 정의를 그대로 둔다 | 사용자 확정 (2026-12-01) |
+| 18i | `02.Decisions/` | [[18.task-4-1-tight-levels-and-criteria]] | 빠듯한 조건 L0.125·L0.25·L0.375, 넘어야 할 선 gainlos, 판정 기준 고정, 승급 기준, BATTERY_NORM | 사용자 확정 (권고 채택, 2026-12-01) |
 | 18e | `02.Decisions/` | [[14.env-speed-absolute-threshold]] | 환경 속도 기준을 배관 환경과의 비교 대신 초당 500걸음으로 | 사용자 요청으로 방향을 정하고 숫자는 조율 세션이 정함 |
 | 19 | `03.Experiments/` | `EXP-01_env-speed-and-3d-check/` | 환경 속도, 높이의 뜻 | 측정 끝, 결과 문서 있음 (2026-12-01). 관문 1 통과 |
 | 20 | `03.Experiments/` | `EXP-02_baseline-headroom/` | 규칙 기반 탐사가 어디까지 하는가 | 측정 끝, 결과 문서 있음 (2026-12-01). 관문 2 통과 |
-| 21 | `03.Experiments/` | `EXP-03_rl-vs-frontier/00_실험_설계.md` | 가설 판정 | 설계 초안. 판정 기준 고정 전 |
+| 21 | `03.Experiments/` | `EXP-03_rl-vs-frontier/00_실험_설계.md` | 가설 판정 | 판정 기준 고정 (2026-12-01). 측정 전 |
 
 ### `docs/dev/` (과정 층)
 
@@ -124,9 +125,6 @@
 |---|---|---|---|
 | 3 | 센서 반경 | `EXP-01`, `EXP-02` | [[problem-scope]], `contract.SENSOR_RADIUS` |
 | 4 | `BATTERY_NORM` | `EXP-02` 뒤 4-1 (`C_BATTERY`는 0.6247로 확정, 2026-12-01) | [[problem-scope]], `contract` |
-| 5 | 빠듯한 조건의 배터리 수준 | `EXP-02` | [[research-definition]], `EXP-03` 설계 |
-| 6 | 넘어야 할 선 (가장 강한 규칙 기반 탐사) | `EXP-02` | [[research-definition]], `EXP-03` 설계 |
-| 7 | 판정 기준의 숫자 (3%p, p < 0.05) | `EXP-02` 뒤, `EXP-03` 측정 전 | `EXP-03` 설계 |
 | 8 | 승급 기준 (`PROMOTE_COVERAGE`) | `EXP-02`, 16칸 학습 시험 | [[problem-scope]], `contract` |
 | 9 | 보상 상수, γ, n_steps, 조각 밖 정보 | 16칸 학습 시험 | [[rl-formulation]] |
 | 10 | 학습량 | `EXP-01`, 16칸 학습 시험 | `EXP-03` 설계 |
