@@ -1,0 +1,75 @@
+{
+  "commit": "d7c57e7221c1c7ef74e57d990874627721f11738",
+  "branch": "feat/baseline-eval",
+  "dirty": false,
+  "command": "scripts/exp06_gain_pred.py train",
+  "python": "3.12.3",
+  "versions": {
+    "numpy": "2.5.5",
+    "torch": "2.15.0+cu132"
+  },
+  "machine": {
+    "platform": "Linux-6.18.44-fc-v1045-x86_64-with-glibc2.39",
+    "cpus": 4
+  },
+  "time_utc": "2026-12-01T21:36:03+00:00",
+  "step": "train",
+  "data_file": "/root/.cache/drone_rl/exp06/data.npz",
+  "data_tracked": false,
+  "data_untracked_reason": "about 100 MB or more of patches; rebuilt exactly by `collect`",
+  "rebuild": "uv run python scripts/exp06_gain_pred.py collect --workers 4",
+  "stage": 4,
+  "episodes": 500,
+  "level_range": [
+    0.125,
+    0.75
+  ],
+  "sample_p": 0.15,
+  "data_seed": 6,
+  "patch": "13x13 x all levels, outside = blocked",
+  "val_fraction": 0.2,
+  "train": {
+    "feat": {
+      "epochs": 30,
+      "hidden": 128
+    },
+    "patch": {
+      "epochs": 15,
+      "hidden": 128,
+      "channels": 32
+    },
+    "batch": 512,
+    "lr": 0.001,
+    "loss": "smooth_l1 on gain / 100",
+    "seed": 0,
+    "torch_threads": 4
+  },
+  "results": [
+    {
+      "predictor": "est",
+      "mae": 92.69739532470703,
+      "r2": -0.708503007888794,
+      "hit_rate": 0.4431431809595769,
+      "decisions": 2647,
+      "rows": 41278
+    },
+    {
+      "predictor": "feat",
+      "mae": 40.471649169921875,
+      "r2": 0.651852548122406,
+      "hit_rate": 0.38156403475632794,
+      "decisions": 2647,
+      "rows": 41278,
+      "train_seconds": 13.4
+    },
+    {
+      "predictor": "patch",
+      "mae": 30.380348205566406,
+      "r2": 0.7616966366767883,
+      "hit_rate": 0.4257650170003778,
+      "decisions": 2647,
+      "rows": 41278,
+      "train_seconds": 151.4
+    }
+  ]
+}

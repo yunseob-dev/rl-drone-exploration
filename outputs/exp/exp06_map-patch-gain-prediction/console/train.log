@@ -1,0 +1,3 @@
+{'predictor': 'feat', 'mae': 40.471649169921875, 'r2': 0.651852548122406, 'hit_rate': 0.38156403475632794, 'decisions': 2647, 'rows': 41278, 'train_seconds': 13.4}
+{'predictor': 'patch', 'mae': 30.380348205566406, 'r2': 0.7616966366767883, 'hit_rate': 0.4257650170003778, 'decisions': 2647, 'rows': 41278, 'train_seconds': 151.4}
+{'predictor': 'est', 'mae': 92.69739532470703, 'r2': -0.708503007888794, 'hit_rate': 0.4431431809595769, 'decisions': 2647, 'rows': 41278}
