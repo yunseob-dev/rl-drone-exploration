@@ -83,6 +83,7 @@ flowchart BT
     render --> record
     rollout --> record
     contract --> plots
+    evaluate -.->|"늦은 import (summarize)"| plots
     record --> viewer
 ```
 
