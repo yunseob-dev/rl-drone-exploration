@@ -3,7 +3,7 @@
 The numbers come from evaluate.summarize / evaluate.paired_verdict on the evaluation records; nothing is
 recomputed here. Graph 5 replays the records (rollout.replay with expect) to count heights step by step.
     uv run python scripts/scene_graphs.py --policy ppo:<run>:<pct> --rule gainlos --run <run> \\
-        [--battery L0.5] [--levels L0.25,L0.5,L0.75,L1.0] [--exp02-levels L0.25,...] [--fake]
+        [--battery L0.125] [--tight L0.125,L0.25,L0.375] [--levels L0.125,...,L1.0] [--exp02-levels L0.25,...] [--fake]
 Graphs whose inputs are not given (--run, --exp02-levels) are skipped and listed in meta.json.
 """
 from __future__ import annotations
@@ -34,7 +34,10 @@ def main(argv=None) -> None:
     ap.add_argument("--policy", help="ppo:<run>:<pct> judged in EXP-03")
     ap.add_argument("--rule", help="the strong rule at the tight level")
     ap.add_argument("--run", help="training run for graph 3")
-    ap.add_argument("--levels", default="L0.25,L0.5,L0.75,L1.0", help="battery levels of graph 1 (EXP-03 section 3)")
+    ap.add_argument("--levels", default="L0.125,L0.25,L0.375,L0.5,L0.75,L1.0",
+                    help="battery levels of graph 1 (EXP-03 section 3, decision 18)")
+    ap.add_argument("--tight", default=",".join(sc.TIGHT_LEVELS),
+                    help="tight levels; graphs 2 and 4 are drawn for each (decision 18: judged level by level)")
     ap.add_argument("--exp02-levels", help="battery levels measured in EXP-02 (pre seeds)")
     args = ap.parse_args(argv)
     if not args.fake and not (args.policy and args.rule):
@@ -72,11 +75,16 @@ def main(argv=None) -> None:
     by_label[shield_label] = [r for lv in levels for r in recs(shield, lv)]
     save(plots.battery_curve(by_label, dashed=[shield_label]), "g1_battery_curve.png")
 
-    # Graph 2 and 4 at the tight level.
-    pol, rul = recs(pspec, args.battery), recs(rule, args.battery)
-    verdict = paired_verdict(pol, rul)
-    save(plots.paired_bars(verdict), "g2_paired_bars.png")
-    save(plots.margin_hist({label(pspec, rule): pol, label(rule, rule): rul}), "g4_margin_hist.png")
+    # Graphs 2 and 4 at each tight level (each level is judged on its own).
+    verdicts = {}
+    for lv in args.tight.split(","):
+        p_lv, r_lv = recs(pspec, lv), recs(rule, lv)
+        verdict = paired_verdict(p_lv, r_lv)
+        verdicts[lv] = {k: v for k, v in verdict.items() if k != "diffs"}
+        name = sc.level_spec(sc.level_of(lv)).replace(".", "")
+        save(plots.paired_bars(verdict), f"g2_paired_bars_{name}.png")
+        save(plots.margin_hist({label(pspec, rule): p_lv, label(rule, rule): r_lv}), f"g4_margin_hist_{name}.png")
+    pol, rul = recs(pspec, args.battery), recs(rule, args.battery)  # graph 5 at the scene level
 
     # Graph 3: training curve.
     if args.run:
@@ -98,9 +106,9 @@ def main(argv=None) -> None:
         skipped.append("exp02_battery_curve.png (no --exp02-levels)")
 
     sc.write_selection(out, rule="all records of the named sets; no choosing",
-                       chosen={"policy": pspec, "rule": rule, "tight": args.battery, "levels": levels,
+                       chosen={"policy": pspec, "rule": rule, "tight": args.tight.split(","), "scene_level": args.battery, "levels": levels,
                                "shield": shield, "run": args.run, "exp02_levels": args.exp02_levels},
-                       fake=args.fake, verdict={k: v for k, v in verdict.items() if k != "diffs"})
+                       fake=args.fake, verdicts=verdicts)
     sc.finish(out, fake=args.fake, scene=SCENE, made=made, skipped=skipped)
 
 
