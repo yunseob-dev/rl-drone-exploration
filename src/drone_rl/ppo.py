@@ -337,6 +337,7 @@ def _collect_map_chunk(args):
     n, stage_k, stage_levels, redecide, seed, predictor, sample_p = args
     from .mapsel import MapSelectEnv, _parts, load_predictor, pred_choice, resolve
 
+    torch.set_num_threads(1)  # one thread per collecting process; more only oversubscribe the CPUs
     pred = load_predictor(resolve(predictor))
     env = MapSelectEnv(StageSampler(stage_k, levels=stage_levels), redecide=redecide)
     rng = np.random.default_rng([seed, 11])
