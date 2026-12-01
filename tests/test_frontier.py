@@ -402,3 +402,104 @@ def test_policies_match_a_bfs_distances3_reference(monkeypatch):
 def test_unknown_method_raises():
     with pytest.raises(ValueError):
         f.make_frontier_policy("greedy")
+
+
+# --- High-level candidates (02-contracts.md, section 12b)
+
+def gainlos_target(state):
+    """The cell the gainlos policy aims at in this state (None when it heads home)."""
+    g = policy("gainlos")
+    grid, cells, p, h = f.frontier_ph(state)
+    keep = (p >= 1) & (h >= 0) & (p + h <= state.battery)
+    if not keep.any():
+        return None
+    num, den = g.score(state.known, cells[keep], p[keep])
+    return f.pick_best(cells[keep], num, den)
+
+
+def states_along(building, battery, seed):
+    """States met by a random-but-returning walk on the real environment (the policy only drives the walk)."""
+    env = DroneExploreEnv()
+    env.reset(options={"building": building, "battery": battery})
+    walk = policy("random", seed)
+    out = []
+    while True:
+        s = env.state()
+        out.append(s)
+        a = walk({}, env.action_masks(), s)
+        _, _, done, _, _ = env.step(a)
+        if done:
+            return out
+
+
+def test_first_candidate_is_the_gainlos_target_when_all_fit_the_battery():
+    checked = 0
+    for b in BUILDINGS:
+        for seed in range(8):
+            for s in states_along(b, c.battery_for(b, 1.0), seed)[::2]:
+                cand = f.candidates(s)
+                if len(cand.cells) and (cand.p + cand.h <= s.battery).all():
+                    full = f.candidates(s, k=10_000)
+                    if (full.p + full.h <= s.battery).all():
+                        assert tuple(int(v) for v in cand.cells[0]) == gainlos_target(s)
+                        checked += 1
+    assert checked > 30
+
+
+def test_candidates_filter_rank_and_truncate():
+    for s in states_along(TWO_ROOMS, 60, 1)[::4]:
+        full = f.candidates(s, k=10_000)
+        cand = f.candidates(s)
+        n = len(full.cells)
+        assert len(cand.cells) == min(n, c.CAND_K)
+        assert (cand.cells == full.cells[:len(cand.cells)]).all()  # the first k of the full ranking
+        assert ((full.p >= 1) & (full.h >= 0) & (full.p <= s.battery)).all()
+        # rank: los_gain / P non-increasing, by exact cross products
+        for i in range(n - 1):
+            assert full.los_gain[i] * full.p[i + 1] >= full.los_gain[i + 1] * full.p[i]
+        assert (full.los_gain == f.los_gain_scores(s.known, full.cells, sensor.ray_table(6))).all()
+        assert (full.ball_gain == f.gain_scores(s.known, full.cells, 6)).all()
+        shielded = f.candidates(s, k=10_000, shield=True)
+        assert (shielded.p + shielded.h <= s.battery).all()
+        kept = {tuple(r) for r in full.cells[full.p + full.h <= s.battery]}
+        assert {tuple(r) for r in shielded.cells} == kept
+
+
+def test_candidates_do_not_drop_cells_beyond_the_return_budget():
+    U, F = c.K_UNKNOWN, c.K_FREE
+    known = np.array([[[F, F, F, F, U]]], dtype=np.uint8)
+    s = state(known, (0, 0, 2), start=(0, 0, 0), battery=3)  # frontier x = 3: P 1, H 3, P + H 4 > 3
+    cand = f.candidates(s)
+    assert [tuple(r) for r in cand.cells] == [(0, 0, 3)] and (cand.p, cand.h) == ([1], [3])
+    assert len(f.candidates(s, shield=True).cells) == 0
+    assert len(f.candidates(state(known, (0, 0, 2), start=(0, 0, 0), battery=0)).cells) == 0  # P <= battery
+
+
+def test_hl_mask_and_features():
+    U, F, B = c.K_UNKNOWN, c.K_FREE, c.K_BLOCKED
+    known = np.full((2, 5, 9), B, dtype=np.uint8)
+    known[0, 2, 1:6] = F
+    known[0, 2, 0] = U
+    known[:, :, 6:] = U
+    s = state(known, (0, 2, 3), start=(0, 2, 3), battery=40)
+    cand = f.candidates(s)
+    n = len(cand.cells)
+    assert n == 2
+    m = f.hl_mask(cand)
+    assert m.shape == (c.HL_N_ACTIONS,) and m.dtype == bool
+    assert m[:n].all() and not m[n:c.CAND_K].any() and m[c.A_RETURN]
+    feats = f.hl_features(cand, s)
+    assert feats.shape == (c.CAND_K * c.CAND_FEATS,) and feats.dtype == np.float32
+    rows = feats.reshape(c.CAND_K, c.CAND_FEATS)
+    assert (rows[n:] == 0).all()
+    for i in range(n):
+        (z, y, x), p, h = cand.cells[i], cand.p[i], cand.h[i]
+        want = [1, p / c.BATTERY_NORM, h / c.BATTERY_NORM, (40 - p - h) / c.BATTERY_NORM,
+                cand.los_gain[i] / c.GAIN_NORM, cand.ball_gain[i] / c.GAIN_NORM, cand.los_gain[i] / p / c.GAIN_NORM,
+                (z - 0) / c.HEIGHT_MAX, (y - 2) / c.SIZE_MAX, (x - 3) / c.SIZE_MAX]
+        assert rows[i] == pytest.approx(np.array(want, dtype=np.float32))
+    empty = f.candidates(state(np.full((1, 3, 3), F, dtype=np.uint8), (0, 1, 1)))
+    assert len(empty.cells) == 0 and empty.cells.shape == (0, 3)
+    assert f.hl_mask(empty).tolist() == [False] * c.CAND_K + [True]
+    assert (f.hl_features(empty, s) == 0).all()
+    assert c.HL_OBS_DIM == feats.size + c.VEC_DIM
