@@ -97,3 +97,39 @@ def test_train_smoke(tmp_path, monkeypatch):
     rows = list(csv.DictReader(open(c.train_log_path("ppo_test_16"))))
     assert rows and tuple(rows[0]) == c.TRAIN_LOG_COLUMNS
     assert (c.train_log_path("ppo_test_16").parent / "meta.json").exists()
+
+
+@pytest.mark.slow
+def test_train_resume(tmp_path, monkeypatch):
+    monkeypatch.setattr(c, "OUTPUT_ROOT", tmp_path)
+    kw = dict(stages=(1, 2), seed=0, n_envs=2, n_steps=128, batch_size=64)
+    calls = []
+
+    class Stop(Exception):
+        pass
+
+    def stop_after_25(run, pct, path):
+        calls.append(pct)
+        if pct == 25:
+            raise Stop  # the container is reclaimed right after the 25 % checkpoint
+
+    with pytest.raises(Stop):
+        ppo.train("ppo_resume_16", total_steps=2048, on_checkpoint=stop_after_25, **kw)
+    assert calls == [0, 25] and not c.checkpoint_path("ppo_resume_16", 50).exists()
+    seen = []
+    ppo.train("ppo_resume_16", total_steps=2048, resume=True, on_checkpoint=lambda r, p, _: seen.append(p), **kw)
+    assert seen == [50, 100]
+    import json
+
+    st = json.loads(c.checkpoint_path("ppo_resume_16", 100).with_suffix(".json").read_text())
+    assert st["num_timesteps"] >= 2048
+    steps = [int(r["global_step"]) for r in csv.DictReader(open(c.train_log_path("ppo_resume_16")))]
+    assert steps == sorted(steps) and len(set(steps)) == len(steps)
+    assert (c.train_log_path("ppo_resume_16").parent / "meta_resume_p025.json").exists()
+    ppo.train("ppo_resume_16", total_steps=2048, resume=True, **kw)  # already finished: returns
+
+
+def test_resume_without_checkpoint(tmp_path, monkeypatch):
+    monkeypatch.setattr(c, "OUTPUT_ROOT", tmp_path)
+    with pytest.raises(FileNotFoundError):
+        ppo.train("ppo_none_16", total_steps=100, resume=True)
