@@ -139,7 +139,12 @@ def fake_failure_records(battery: str, *, seeds=FAKE_SEEDS) -> list[c.EpisodeRec
 # --- Output.
 
 def is_dirty() -> bool:
-    return bool(c.run_meta()["dirty"])
+    """Uncommitted changes to tracked files outside outputs/ (the outputs scripts write do not count)."""
+    import subprocess
+
+    res = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no", "--", ".", ":(exclude)outputs"],
+                         cwd=c.repo_root(), capture_output=True, text=True, check=True)
+    return bool(res.stdout.strip())
 
 
 def out_dir(scene: str, *, fake: bool) -> Path:

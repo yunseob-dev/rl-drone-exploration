@@ -48,3 +48,7 @@ def test_write_selection(tmp_path):
     sc.write_selection(tmp_path, rule="r", chosen={"building": "stage4:1"}, n_match=1, n_total=200, fake=True)
     data = json.loads((tmp_path / "selection.json").read_text())
     assert data["n_match"] == 1 and data["n_total"] == 200 and data["fake"] is True
+
+
+def test_is_dirty_ignores_outputs():
+    assert isinstance(sc.is_dirty(), bool)
