@@ -1,0 +1,23 @@
+{
+  "commit": "08573e240be868bf1bf6e4ec355d6a742487ef7d",
+  "branch": "feat/env-train",
+  "dirty": false,
+  "command": "scripts/eval_policy.py --policy gainlos --family stage2 --seeds val --battery L1.0",
+  "python": "3.12.3",
+  "versions": {
+    "numpy": "2.5.5",
+    "gymnasium": "1.4.0"
+  },
+  "machine": {
+    "platform": "Linux-6.18.44-fc-v1045-x86_64-with-glibc2.39",
+    "cpus": 4
+  },
+  "time_utc": "2026-12-01T06:20:26+00:00",
+  "policy": "gainlos",
+  "family": "stage2",
+  "seedset": "val",
+  "battery": "L1.0",
+  "reps": 1,
+  "sensor_radius": 6,
+  "name": "gainlos_stage2_val_L1000"
+}
