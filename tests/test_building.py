@@ -112,3 +112,44 @@ def test_stage3_equals_stage4():
     for seed in SEEDS[:5]:
         a, b = stage_building(3, seed), stage_building(4, seed)
         assert np.array_equal(a.grid, b.grid) and a.start == b.start
+
+
+# --- 10: building fixing (gate 1, decision 17). Hashes of the evaluation, validation and hypothesis buildings,
+# taken on commit c2be630 + develop 88dd05f after the generator was frozen. Only hashed, never rolled.
+# Stage 4 shares the buildings of stage 3.
+FIXED_HASHES = {
+    (2, "eval"): "8ef1f9bcbbd0bc55e35008eed0755dc9716f01bcd86ae592f3547b3efff15282",
+    (2, "val"): "5f7b01b276cd73df8892ef2ca8c2466e67e034b94ea498383a7da8fa890cd8b7",
+    (2, "hyp"): "c079c05928ff741e9a360edcdba6b1ec645c5174a74b294fa58b0b1f9802bd44",
+    (2, "hypx"): "cd5ebedfe8f814ebb19e8205fed8be82e1d378d197d4c19abbe919b45a0112d3",
+    (3, "eval"): "eabd99a24264a9eb8062801f69a30593e34d5cb9f8b722a1f189123a26948a1e",
+    (3, "val"): "621419f0f85de67ba421c394019d287346732441cf7a3fe4e4caae25c36e5aa6",
+    (3, "hyp"): "9e1ca94870e2ef530be2f9cc429e4fd929b53333354fe1f747b57bc571bf6626",
+    (3, "hypx"): "ef474b4f6941b42728ccfac4c462047a40b7c45a4666d9803f770feb38da7924",
+}
+
+
+def _set_hash(k, seeds):
+    import hashlib
+
+    m = hashlib.sha256()
+    for s in seeds:
+        b = stage_building(k, s)
+        m.update(np.ascontiguousarray(b.grid).tobytes())
+        m.update(repr((b.start, b.grid.shape)).encode())
+    return m.hexdigest()
+
+
+@pytest.mark.parametrize("k,name", [(k, n) for k in (2, 3) for n in ("eval", "val", "hyp")])
+def test_fixed_building_hashes(k, name):
+    assert _set_hash(k, c.SEED_SETS[name]) == FIXED_HASHES[(k, name)]
+
+
+def test_fixed_hashes_stage4_is_stage3():
+    assert _set_hash(4, c.SEED_SETS["eval"]) == FIXED_HASHES[(3, "eval")]
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("k", [2, 3])
+def test_fixed_building_hashes_hypx(k):
+    assert _set_hash(k, c.SEED_SETS["hypx"]) == FIXED_HASHES[(k, "hypx")]
