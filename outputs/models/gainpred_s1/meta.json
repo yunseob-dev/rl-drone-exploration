@@ -1,0 +1,64 @@
+{
+  "commit": "3d932a979732e0cf824aa384c24f9ab3c45afa8e",
+  "branch": "feat/baseline-eval",
+  "dirty": false,
+  "command": "scripts/train_gainpred.py --seed 1 --data-seed 106 --workers 4",
+  "python": "3.12.3",
+  "versions": {
+    "numpy": "2.5.5",
+    "torch": "2.15.0+cu132"
+  },
+  "machine": {
+    "platform": "Linux-6.18.44-fc-v1045-x86_64-with-glibc2.39",
+    "cpus": 4
+  },
+  "time_utc": "2026-12-01T22:18:34+00:00",
+  "seed": 1,
+  "data_seed": 106,
+  "val_seed": 106,
+  "collect": {
+    "stage": 4,
+    "episodes": 500,
+    "level_range": [
+      0.125,
+      0.75
+    ],
+    "sample_p": 0.15,
+    "policy": "hl_first_b",
+    "seconds": 516.0,
+    "decisions": 13845,
+    "rows": 216495
+  },
+  "train": {
+    "epochs": 15,
+    "batch": 512,
+    "lr": 0.001,
+    "loss": "smooth_l1 on gain / 100",
+    "torch_threads": 4,
+    "val_fraction": 0.2,
+    "seconds": 138.0,
+    "predictor": {
+      "channels": 32,
+      "hidden": 128
+    }
+  },
+  "data_sha256": "fe75cb70fb0304612dd3beb03ac7c4657a33c23483af2d08a89a39347eff851a",
+  "data_bytes": 13433481,
+  "metrics": {
+    "patch": {
+      "mae": 30.859222412109375,
+      "r2": 0.754926323890686,
+      "hit_rate": 0.42767950052029136,
+      "decisions": 2883,
+      "rows": 45320
+    },
+    "est": {
+      "mae": 91.30741119384766,
+      "r2": -0.7662379741668701,
+      "hit_rate": 0.4394727714186611,
+      "decisions": 2883,
+      "rows": 45320
+    }
+  },
+  "rebuild": "uv run python scripts/train_gainpred.py --seed 1 --data-seed 106"
+}
