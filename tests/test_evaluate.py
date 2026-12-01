@@ -30,6 +30,7 @@ def stand_ins(monkeypatch, tmp_path):
     monkeypatch.setattr(c, "OUTPUT_ROOT", tmp_path)
     monkeypatch.setattr(ev, "_stage_building", fake_stage_building)
     monkeypatch.setattr(ev, "_make_env", lambda shield, sensor_radius: FakeEnv(shield=shield))
+    monkeypatch.setitem(c.SEED_SETS, "pre", tuple(range(4_000_000, 4_000_010)))  # 10 of 200: keeps the run short
 
 
 def rec(seed, eff, *, success=True, family="stage4", level=0.25, radius=c.SENSOR_RADIUS, rep=0, **kw):
