@@ -343,14 +343,21 @@ class OracleCandPolicy(OraclePolicy):
             self.macro.reset()  # a new episode: no macro carried over
         if self.macro.needs_decision(state):
             cand = candidates(state, k=self.k, table=self.table, shield=True)
-            choice = A_RETURN
+            chosen = None
             if len(cand.cells):
                 gain = self.gains(state.known, cand.cells)
                 ok = gain > 0
                 if ok.any():
                     best = pick_best(cand.cells[ok], gain[ok], cand.p[ok])
-                    choice = next(i for i, cell in enumerate(cand.cells) if tuple(int(v) for v in cell) == best)
-            self.macro.start(choice, cand)
+                    chosen = next(i for i, cell in enumerate(cand.cells) if tuple(int(v) for v in cell) == best)
+            if chosen is None:
+                self.macro.start(A_RETURN, cand)
+            else:
+                # Hand the controller the chosen candidate as slot 0: its action numbers stop at A_RETURN = CAND_K,
+                # so with K > CAND_K a slot index >= CAND_K would read as "return home".
+                one = Candidates(*(arr[chosen:chosen + 1] for arr in (cand.cells, cand.p, cand.h, cand.los_gain,
+                                                                       cand.ball_gain)))
+                self.macro.start(0, one)
         return self.macro.next_action(state)
 
 

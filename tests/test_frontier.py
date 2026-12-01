@@ -580,3 +580,20 @@ def check_choices(b, log):
             if g * best[1] > best[0] * pp or (g * best[1] == best[0] * pp and (pp, cell) < (best[1], best[2])):
                 best = (g, pp, cell)
         assert target == best[2]
+
+
+def test_oracle_cand16_can_pick_candidates_beyond_slot_8():
+    """K > CAND_K: a choice in slot >= CAND_K (= A_RETURN's number) must go to that cell, not home."""
+    from drone_rl.building import stage_building
+
+    b = stage_building(4, 100)  # a training seed
+    p = Recording(16)
+    trace = run_episode(DroneExploreEnv(), p, b, c.battery_for(b, 0.375))
+    assert trace.success and len(trace.cells) > 50
+    slots = []
+    for s, cand, target in p.log:
+        cells = [tuple(int(v) for v in r) for r in cand.cells]
+        if target is not None:
+            slots.append(cells.index(target))
+    assert max(slots) >= c.CAND_K  # the case that used to land at once
+    check_choices(b, p.log)
