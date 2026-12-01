@@ -1,1 +1,2 @@
 global_step,episodes,curriculum_stage,size,height,return_rate,eff_coverage_mean,coverage_mean,ep_len_mean,ep_reward_mean,fps
+1024,2,4,32,6,1.0,0.9808507676683633,0.9808507676683633,225.0,9.808507676683632,86.63046662932875
