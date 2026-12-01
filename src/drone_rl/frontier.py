@@ -21,13 +21,14 @@ from __future__ import annotations
 import numpy as np
 
 from .contract import (
-    A_LAND, FREE, K_BLOCKED, K_FREE, K_UNKNOWN, N_MOVES, SENSOR_RADIUS, Building, Cell3, ExploreState, bfs_distances3,
-    in_bounds, neighbor, passable,
+    A_LAND, FREE, K_BLOCKED, K_FREE, K_UNKNOWN, N_MOVES, SENSOR_RADIUS, Building, Cell3, ExploreState, in_bounds,
+    neighbor, passable,
 )
 from .sensor import RayTable, ray_table, visible
 
 __all__ = [
-    "GainFrontier", "NearestFrontier", "OraclePolicy", "RandomPolicy", "ball_offsets", "first_step", "frontier_cells",
+    "GainFrontier", "NearestFrontier", "OraclePolicy", "RandomPolicy", "ball_offsets", "distances", "first_step",
+    "frontier_cells",
     "gain_scores", "home_step", "los_gain_scores", "make_frontier_policy", "pick_best",
 ]
 
@@ -55,15 +56,67 @@ def ball_offsets(radius: int) -> np.ndarray:
     return g[(g ** 2).sum(axis=1) <= r * r].astype(np.int64)
 
 
-def gain_scores(known: np.ndarray, cells: np.ndarray, offsets: np.ndarray) -> np.ndarray:
-    """For each cell, the number of K_UNKNOWN cells inside the building within `offsets` of it (occlusion ignored)."""
+def _ball_rows(radius: int) -> np.ndarray:
+    """(K, 3) rows (dz, dy, hx) of the sensor ball: for each (dz, dy) the ball holds dx in [-hx, hx]."""
+    off = ball_offsets(radius)
+    rows = {}
+    for dz, dy, dx in off:
+        rows[(int(dz), int(dy))] = max(rows.get((int(dz), int(dy)), 0), int(dx))
+    return np.array([(dz, dy, hx) for (dz, dy), hx in sorted(rows.items())], dtype=np.int64).reshape(-1, 3)
+
+
+def gain_scores(known: np.ndarray, cells: np.ndarray, radius: int) -> np.ndarray:
+    """For each cell, the number of K_UNKNOWN cells inside the building within the sensor ball of `radius` around it
+    (dz^2 + dy^2 + dx^2 <= radius^2, occlusion ignored). Summed row by row with prefix sums along x."""
     cells = np.asarray(cells, dtype=np.int64).reshape(-1, 3)
     if len(cells) == 0:
         return np.zeros(0, dtype=np.int64)
-    r = int(np.abs(offsets).max()) if len(offsets) else 0
-    pad = np.pad(np.asarray(known) == K_UNKNOWN, r, constant_values=False)  # outside the building counts as nothing
-    idx = cells[:, None, :] + offsets[None, :, :] + r
-    return pad[idx[..., 0], idx[..., 1], idx[..., 2]].sum(axis=1).astype(np.int64)
+    r = int(radius)
+    unknown = np.pad(np.asarray(known) == K_UNKNOWN, r, constant_values=False)  # outside counts as nothing
+    pre = np.zeros(unknown.shape[:2] + (unknown.shape[2] + 1,), dtype=np.int32)
+    np.cumsum(unknown, axis=2, out=pre[:, :, 1:])  # pre[..., j] = unknown cells in [0, j)
+    rows = _ball_rows(r)
+    z = cells[:, None, 0] + rows[None, :, 0] + r
+    y = cells[:, None, 1] + rows[None, :, 1] + r
+    x = cells[:, None, 2] + r
+    hx = rows[None, :, 2]
+    return (pre[z, y, x + hx + 1] - pre[z, y, x - hx]).sum(axis=1).astype(np.int64)
+
+
+def distances(grid: np.ndarray, src: Cell3, stop: Cell3 | None = None) -> np.ndarray:
+    """Moves from src over the FREE cells of `grid` (6 directions), -1 elsewhere: the same values as
+    mapgen3d.bfs_distances3 (02-contracts.md, section 4), computed one numpy wavefront at a time.
+
+    With `stop`, the search ends once `stop` is reached; cells farther than stop stay -1.
+    """
+    grid = np.asarray(grid)
+    d, h, w = grid.shape
+    free = np.zeros((d + 2, h + 2, w + 2), dtype=bool)
+    free[1:-1, 1:-1, 1:-1] = grid == FREE
+    s1 = w + 2
+    s0 = (h + 2) * s1
+    open_ = free.ravel()  # a fresh array: cells are closed as they are reached
+    dist = np.full(open_.shape, -1, dtype=np.int32)
+
+    def flat(cell) -> int:
+        return (int(cell[0]) + 1) * s0 + (int(cell[1]) + 1) * s1 + int(cell[2]) + 1
+
+    start = flat(src)
+    if open_[start]:
+        steps = np.array([s0, -s0, s1, -s1, 1, -1], dtype=np.int64)
+        goal = None if stop is None else flat(stop)
+        dist[start] = 0
+        open_[start] = False
+        front = np.array([start], dtype=np.int64)
+        k = 0
+        while front.size and (goal is None or dist[goal] < 0):
+            k += 1
+            nb = (front[:, None] + steps).ravel()
+            nb = np.unique(nb[open_[nb]])
+            open_[nb] = False
+            dist[nb] = k
+            front = nb
+    return dist.reshape(free.shape)[1:-1, 1:-1, 1:-1].copy()
 
 
 def los_gain_scores(known: np.ndarray, cells: np.ndarray, table: RayTable) -> np.ndarray:
@@ -115,9 +168,10 @@ def pick_best(cells: np.ndarray, num: np.ndarray, den: np.ndarray) -> Cell3:
 def first_step(grid: np.ndarray, pos: Cell3, target: Cell3) -> int:
     """Direction of the first move of a shortest path pos -> target over the FREE cells of `grid`.
 
-    T = bfs_distances3(grid, target); the lowest direction d with T[neighbor(pos, d)] == T[pos] - 1.
+    T = distances(grid, target) (= bfs_distances3); the lowest direction d with T[neighbor(pos, d)] == T[pos] - 1.
+    The search stops once pos is reached: T[pos] and T one less are already final then.
     """
-    t = bfs_distances3(grid, target)
+    t = distances(grid, target, stop=pos)
     want = int(t[pos]) - 1
     if want < 0:
         raise ValueError(f"no path from {pos} to {target}")
@@ -157,7 +211,7 @@ class _Frontier:
         home = state.dist_home
         cells = frontier_cells(state.known)
         if len(cells):
-            p_all = bfs_distances3(grid, state.pos)
+            p_all = distances(grid, state.pos)
             p = p_all[cells[:, 0], cells[:, 1], cells[:, 2]].astype(np.int64)
             h = home[cells[:, 0], cells[:, 1], cells[:, 2]].astype(np.int64)
             keep = (p >= 1) & (h >= 0) & (p + h <= int(state.battery))
@@ -188,12 +242,12 @@ class GainFrontier(_Frontier):
         if los:
             self.table = ray_table(self.radius)
         else:
-            self.offsets = ball_offsets(self.radius)
+            self.rows = _ball_rows(self.radius)
 
     def score(self, known, cells, p):
         if self.los:
             return los_gain_scores(known, cells, self.table), p
-        return gain_scores(known, cells, self.offsets), p
+        return gain_scores(known, cells, self.radius), p
 
 
 class OraclePolicy:
@@ -215,7 +269,7 @@ class OraclePolicy:
     def begin(self, building: Building) -> None:
         grid = building.grid
         self.building = building
-        self.home = bfs_distances3(grid, building.start)
+        self.home = distances(grid, building.start)
         self.cells = np.argwhere(self.home >= 0).astype(np.int64)  # (z, y, x) order
         shape = grid.shape
         owner, seen = [], []
@@ -233,7 +287,7 @@ class OraclePolicy:
         grid, home, cells = self.building.grid, self.home, self.cells
         unknown = (np.asarray(state.known) == K_UNKNOWN).ravel()
         gain = np.bincount(self.owner, weights=unknown[self.seen], minlength=len(cells)).astype(np.int64)
-        p = bfs_distances3(grid, state.pos)[cells[:, 0], cells[:, 1], cells[:, 2]].astype(np.int64)
+        p = distances(grid, state.pos)[cells[:, 0], cells[:, 1], cells[:, 2]].astype(np.int64)
         h = home[cells[:, 0], cells[:, 1], cells[:, 2]].astype(np.int64)
         keep = (gain > 0) & (p >= 1) & (p + h <= int(state.battery))
         if not keep.any():
