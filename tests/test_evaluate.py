@@ -293,3 +293,14 @@ def test_duplicate_or_empty_batches_raise():
         ev.paired_verdict(rule + [rule[0]], rule)
     with pytest.raises(ValueError):
         ev.paired_verdict([], rule)
+
+
+def test_ppo_shield_loads_the_policy_with_shield(monkeypatch):
+    import drone_rl.ppo as ppo
+
+    calls = []
+    monkeypatch.setattr(ppo, "load_policy", lambda path, **kw: calls.append((path, kw)) or (lambda o, m, s: 6))
+    ev.make_policy("ppo+shield:ppo_x_32:100")
+    ev.make_policy("ppo:ppo_x_32:100")
+    assert calls == [(c.checkpoint_path("ppo_x_32", 100), {"shield": True}),
+                     (c.checkpoint_path("ppo_x_32", 100), {})]
