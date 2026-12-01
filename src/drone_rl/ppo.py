@@ -5,6 +5,7 @@ Contract: docs/dev/02-contracts.md, section 12; flows 10 and 11 of docs/dev/03-f
 from __future__ import annotations
 
 import csv
+import json
 import time
 from collections import deque
 from pathlib import Path
@@ -102,14 +103,24 @@ class Curriculum:
 class _TrainCallback(BaseCallback):
     """Feeds finished episodes to the curriculum, writes one log row per rollout, saves the 25 / 50 % checkpoints."""
 
-    def __init__(self, run: str, curriculum: Curriculum, total_steps: int, on_checkpoint=None):
+    def __init__(self, run: str, curriculum: Curriculum, total_steps: int, on_checkpoint=None, *,
+                 after_pct: int = 0, episodes: int = 0, elapsed: float = 0.0):
         super().__init__()
         self.run, self.cur, self.total = run, curriculum, total_steps
         self.on_checkpoint = on_checkpoint
-        self.pending = [p for p in c.CHECKPOINT_PCTS if 0 < p < 100]
-        self.episodes = 0
+        self.pending = [p for p in c.CHECKPOINT_PCTS if after_pct < p < 100]
+        self.episodes = episodes
+        self.elapsed0 = elapsed  # seconds already spent before a resume
         self.t0 = time.perf_counter()
         self.log_path = c.train_log_path(run)
+
+    def elapsed(self) -> float:
+        return self.elapsed0 + time.perf_counter() - self.t0
+
+    def state(self) -> dict:
+        """What --resume needs besides the model: curriculum, episode count, time spent."""
+        return {"num_timesteps": int(self.num_timesteps), "stage_idx": self.cur.idx, "stages": list(self.cur.stages),
+                "window": [list(w) for w in self.cur.window], "episodes": self.episodes, "elapsed": self.elapsed()}
 
     def _on_training_start(self) -> None:
         n = self.training_env.num_envs
@@ -131,22 +142,28 @@ class _TrainCallback(BaseCallback):
             self.ep_rew[i], self.ep_len[i] = 0.0, 0
         while self.pending and self.num_timesteps >= self.pending[0] * self.total / 100:
             pct = self.pending.pop(0)
-            _save(self.model, self.run, pct, self.on_checkpoint)
+            _save(self.model, self.run, pct, self.on_checkpoint, self.state())
         return True
 
     def _on_rollout_end(self) -> None:
         s = c.stage(self.cur.stage)
         row = {"global_step": self.num_timesteps, "episodes": self.episodes, "curriculum_stage": s["stage"],
                "size": s["size"], "height": s["height"], **self.cur.means(),
-               "fps": self.num_timesteps / max(time.perf_counter() - self.t0, 1e-9)}
+               "fps": self.num_timesteps / max(self.elapsed(), 1e-9)}
         with open(self.log_path, "a", newline="") as f:
             csv.DictWriter(f, fieldnames=c.TRAIN_LOG_COLUMNS).writerow(row)
 
 
-def _save(model, run: str, pct: int, on_checkpoint=None) -> Path:
+def _state_path(run: str, pct: int) -> Path:
+    return c.checkpoint_path(run, pct).with_suffix(".json")
+
+
+def _save(model, run: str, pct: int, on_checkpoint=None, state: dict | None = None) -> Path:
+    """Save the model and, next to it (ckpt_pNNN.json), the training state that --resume reads."""
     path = c.checkpoint_path(run, pct)
     path.parent.mkdir(parents=True, exist_ok=True)
     model.save(path)
+    _state_path(run, pct).write_text(json.dumps(state or {}, indent=1) + "\n")
     if on_checkpoint is not None:
         on_checkpoint(run, pct, path)
     return path
@@ -169,37 +186,93 @@ def make_model(env, seed: int = 0, **overrides) -> MaskablePPO:
 
 
 def train(run: str, *, stages=(1, 2, 3, 4), total_steps: int, seed: int = 0, n_envs: int = 4,
-          vec_env: str = "dummy", on_checkpoint=None, **model_overrides) -> None:
+          vec_env: str = "dummy", on_checkpoint=None, resume: bool = False, **model_overrides) -> None:
     """Train `run` through `stages`; checkpoints at CHECKPOINT_PCTS, one log row per rollout.
 
-    vec_env ("dummy" | "subproc") and on_checkpoint(run, pct, path) are additions with defaults: the training
+    vec_env ("dummy" | "subproc"), on_checkpoint(run, pct, path) and resume are additions with defaults: the training
     script uses on_checkpoint to commit and push each checkpoint. model_overrides go to MaskablePPO (tests only).
+    resume=True continues from the latest checkpoint of `run` (model, curriculum stage and window, episode count);
+    rows of train.csv written after that checkpoint are dropped. The environments are reseeded with
+    seed + checkpoint step, so a resumed run is reproducible but not identical to an uninterrupted one.
     """
     torch.set_num_threads(TORCH_THREADS)
     stages = tuple(int(k) for k in stages)
     cls = {"dummy": DummyVecEnv, "subproc": SubprocVecEnv}[vec_env]
-    venv = cls([_make_env(stages[0]) for _ in range(n_envs)])
-    venv.seed(seed)  # env i resets with seed + i first; afterwards its own np_random continues
     log = c.train_log_path(run)
     log.parent.mkdir(parents=True, exist_ok=True)
-    c.write_run_meta(log.parent, run=run, stages=list(stages), total_steps=total_steps, seed=seed, n_envs=n_envs,
-                     vec_env=vec_env, torch_threads=TORCH_THREADS,
-                     settings={**dict(gamma=GAMMA, n_steps=N_STEPS, batch_size=BATCH_SIZE, n_epochs=N_EPOCHS,
-                                      ent_coef=ENT_COEF), **model_overrides})
-    with open(log, "w", newline="") as f:
-        csv.DictWriter(f, fieldnames=c.TRAIN_LOG_COLUMNS).writeheader()
-    model = make_model(venv, seed=seed, **model_overrides)
+    args = dict(run=run, stages=list(stages), total_steps=total_steps, seed=seed, n_envs=n_envs, vec_env=vec_env,
+                torch_threads=TORCH_THREADS,
+                settings={**dict(gamma=GAMMA, n_steps=N_STEPS, batch_size=BATCH_SIZE, n_epochs=N_EPOCHS,
+                                 ent_coef=ENT_COEF), **model_overrides})
+    found = _latest_checkpoint(run) if resume else None
+    if resume and found is None:
+        raise FileNotFoundError(f"no checkpoint with a state file to resume {run} from")
+    if found is not None and found[0] == 100:
+        print(f"[{run}] already finished (100% checkpoint exists)", flush=True)
+        return
     cur = Curriculum(stages)
-    _save(model, run, 0, on_checkpoint)
-    cb = _TrainCallback(run, cur, total_steps, on_checkpoint)
+    if found is None:
+        venv = cls([_make_env(stages[0]) for _ in range(n_envs)])
+        venv.seed(seed)  # env i resets with seed + i first; afterwards its own np_random continues
+        c.write_run_meta(log.parent, **args)
+        with open(log, "w", newline="") as f:
+            csv.DictWriter(f, fieldnames=c.TRAIN_LOG_COLUMNS).writeheader()
+        model = make_model(venv, seed=seed, **model_overrides)
+        _save(model, run, 0, on_checkpoint, {"num_timesteps": 0, "stage_idx": 0, "stages": list(stages),
+                                             "window": [], "episodes": 0, "elapsed": 0.0})
+        cb = _TrainCallback(run, cur, total_steps, on_checkpoint)
+    else:
+        pct, st = found
+        if tuple(st["stages"]) != stages:
+            raise ValueError(f"checkpoint stages {st['stages']} differ from {list(stages)}")
+        step = int(st["num_timesteps"])
+        cur.idx = int(st["stage_idx"])
+        cur.window.extend(tuple(w) for w in st["window"])
+        venv = cls([_make_env(cur.stage) for _ in range(n_envs)])
+        if cur.idx > 0:
+            venv.env_method("set_stage", cur.stage, c.MIX_PREV)
+        venv.seed(seed + step)
+        model = MaskablePPO.load(str(c.checkpoint_path(run, pct)), env=venv, device="cpu")
+        model.num_timesteps = step  # set by load as well; explicit for clarity
+        meta = c.run_meta(**args, resumed_from_pct=pct, resumed_from_step=step)
+        (log.parent / f"meta_resume_p{pct:03d}.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2,
+                                                                            default=str) + "\n")
+        _truncate_log(log, step)
+        cb = _TrainCallback(run, cur, total_steps, on_checkpoint, after_pct=pct, episodes=int(st["episodes"]),
+                            elapsed=float(st["elapsed"]))
+        print(f"[{run}] resuming from {pct}% (step {step}, stage {cur.stage})", flush=True)
     cb.verbose = 1
     try:
-        model.learn(total_timesteps=total_steps, callback=cb)
-        _save(model, run, 100, on_checkpoint)
+        remaining = total_steps - model.num_timesteps
+        if remaining > 0:
+            model.learn(total_timesteps=remaining, callback=cb, reset_num_timesteps=found is None)
+        _save(model, run, 100, on_checkpoint, cb.state() if cb.model is not None else None)
     finally:
         venv.close()
     if cur.idx < len(stages) - 1:
         print(f"[{run}] finished on stage {cur.stage} without reaching stage {stages[-1]}", flush=True)
+
+
+def _latest_checkpoint(run: str):
+    """(pct, state) of the latest checkpoint that has both the model and its state file, or None."""
+    for pct in sorted(c.CHECKPOINT_PCTS, reverse=True):
+        if c.checkpoint_path(run, pct).exists() and _state_path(run, pct).exists():
+            st = json.loads(_state_path(run, pct).read_text())
+            if "num_timesteps" in st:
+                return pct, st
+    return None
+
+
+def _truncate_log(log: Path, step: int) -> None:
+    """Drop rows written after `step` (they belong to the lost part of the run)."""
+    if not log.exists():
+        return
+    with open(log, newline="") as f:
+        rows = [r for r in csv.DictReader(f) if int(r["global_step"]) <= step]
+    with open(log, "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=c.TRAIN_LOG_COLUMNS)
+        w.writeheader()
+        w.writerows(rows)
 
 
 def load_policy(path) -> c.Policy:
