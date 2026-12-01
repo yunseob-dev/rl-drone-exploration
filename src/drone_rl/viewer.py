@@ -11,6 +11,7 @@ button, a level cut and rotation by mouse.
 from __future__ import annotations
 
 import json
+import os
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -18,6 +19,7 @@ from pathlib import Path
 from . import contract as c
 
 PAGE = Path(__file__).with_name("viewer_page.html")
+PLOTLY_ASSET = "plotly.min.js"
 HOST = "127.0.0.1"  # the viewer never listens on other addresses
 
 
@@ -56,20 +58,42 @@ def _plotly_js() -> str:
     return get_plotlyjs()
 
 
-def page_html(payload: dict) -> str:
-    """The viewer page with plotly.js and the payload inlined."""
+def plotly_asset() -> Path:
+    """outputs/scenes/assets/plotly.min.js, written once; scene and check pages load it by a relative path."""
+    path = c.scene_dir("assets") / PLOTLY_ASSET
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(_plotly_js(), encoding="utf-8")
+    return path
+
+
+def page_html(payload: dict, *, plotly_src: str | None = None) -> str:
+    """The viewer page with the payload inlined.
+
+    plotly_src None inlines plotly.js (one self-contained file); otherwise the page loads plotly.js from that
+    (relative) URL. Either way the page opens without the internet.
+    """
     data = json.dumps(payload, separators=(",", ":")).replace("</", "<\\/")
     title = str(payload.get("title", "")).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
     html = PAGE.read_text(encoding="utf-8")
     html = html.replace("__TITLE__", title).replace("__PAYLOAD__", data)
-    return html.replace("/*PLOTLY_JS*/", _plotly_js().replace("</script", "<\\/script"))
+    if plotly_src is None:
+        script = "<script>" + _plotly_js().replace("</script", "<\\/script") + "</script>"
+    else:
+        script = f'<script src="{plotly_src}"></script>'
+    return html.replace("/*PLOTLY_SCRIPT*/", script)
 
 
-def write_html(trace: c.EpisodeTrace, path, *, title: str | None = None) -> Path:
-    """Write the self-contained viewer page of one episode."""
+def write_html(trace: c.EpisodeTrace, path, *, title: str | None = None, inline: bool = True) -> Path:
+    """Write the viewer page of one episode.
+
+    inline=True: plotly.js inside the file (for handing out one file). inline=False: the page reads
+    outputs/scenes/assets/plotly.min.js by a relative path (scenes and check pictures, to keep them small).
+    """
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(page_html(build_payload(trace, title=title)), encoding="utf-8")
+    src = None if inline else Path(os.path.relpath(plotly_asset(), path.parent)).as_posix()
+    path.write_text(page_html(build_payload(trace, title=title), plotly_src=src), encoding="utf-8")
     return path
 
 

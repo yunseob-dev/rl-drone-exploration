@@ -1,0 +1,42 @@
+{
+  "rule": "building and battery of scenes 1-2; checkpoints CHECKPOINT_PCTS of the chosen run",
+  "chosen": {
+    "policies": [
+      "random",
+      "nearest",
+      "gain",
+      "gainlos"
+    ],
+    "building": "stage4:100",
+    "battery": "L0.5"
+  },
+  "n_match": 1,
+  "n_total": 1,
+  "fake": true,
+  "results": [
+    {
+      "policy": "random",
+      "steps": 284,
+      "coverage": 0.147827796343621,
+      "success": true
+    },
+    {
+      "policy": "nearest",
+      "steps": 284,
+      "coverage": 0.4428936504816198,
+      "success": true
+    },
+    {
+      "policy": "gain",
+      "steps": 284,
+      "coverage": 0.9378808728130529,
+      "success": true
+    },
+    {
+      "policy": "gainlos",
+      "steps": 284,
+      "coverage": 0.9685472773736976,
+      "success": true
+    }
+  ]
+}

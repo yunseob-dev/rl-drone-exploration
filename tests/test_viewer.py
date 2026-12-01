@@ -30,7 +30,7 @@ def test_payload_is_json_and_matches_trace(trace):
 
 def test_page_html_inlines_everything(trace):
     html = viewer.page_html(viewer.build_payload(trace, title="t </script> & <b>"))
-    for placeholder in ("__PAYLOAD__", "__TITLE__", "/*PLOTLY_JS*/"):
+    for placeholder in ("__PAYLOAD__", "__TITLE__", "/*PLOTLY_SCRIPT*/"):
         assert placeholder not in html
     assert "Plotly" in html and '"steps":' in html
     assert "t </script>" not in html  # cannot close the script tag early
@@ -66,3 +66,19 @@ def test_viewer_script_writes_html(tmp_path):
     finally:
         sys.argv = argv
     assert out.exists() and '"steps":' in out.read_text(encoding="utf-8")
+
+
+def test_write_html_external_plotly(trace, tmp_path, monkeypatch):
+    monkeypatch.setattr(c, "OUTPUT_ROOT", tmp_path)
+    page = viewer.write_html(trace, c.scene_dir("scene_x") / "viewer.html", inline=False)
+    text = page.read_text(encoding="utf-8")
+    assert '<script src="../assets/plotly.min.js"></script>' in text
+    assert page.stat().st_size < 100_000
+    assert (c.scene_dir("assets") / "plotly.min.js").stat().st_size > 100_000
+    deeper = viewer.write_html(trace, c.scene_dir("dev3_check") / "scene_x" / "viewer.html", inline=False)
+    assert '<script src="../../assets/plotly.min.js"></script>' in deeper.read_text(encoding="utf-8")
+
+
+def test_path_cut_hides_cells_above_the_cut():
+    page = viewer.PAGE.read_text(encoding="utf-8")
+    assert "c[0] <= zcut ? c[k] + 0.5 : null" in page and "connectgaps: false" in page
