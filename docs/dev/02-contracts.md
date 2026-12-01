@@ -493,6 +493,48 @@ load_policy(path, *, deterministic=True) -> Policy         # 기본은 결정적
   - 단계를 바꿀 때는 `env_method("set_stage", k, MIX_PREV)`를 부른다 (8절).
 - 초안 설정: γ = 1.0, n_steps = 1024, batch = 256, n_epochs = 10, ent_coef = 0.01, 환경 4개(`DummyVecEnv`와 `SubprocVecEnv` 가운데 학습 시험에서 빠른 쪽), CPU, `torch.set_num_threads(2)`. 클라우드 세션 컨테이너는 CPU 4개다.
 
+## 12b. 상위 행동 (`frontier.candidates`는 dev2, `macro.py`·`ppo.py`는 dev1) — 초안 (결정 24, 2026-12-01)
+
+정책은 한 칸씩 움직이지 않는다. 결정할 때마다 경계 후보 `CAND_K`개 가운데 하나를 고르거나 귀환을 고르고, 이동은 매크로 제어기가 한다. 환경 `DroneExploreEnv`, 보상, 종료, 배터리, 기록(`EpisodeRecord`의 `actions`는 지금처럼 기본 행동 0~6)은 바꾸지 않는다.
+
+```python
+# frontier.py (dev2)
+@dataclass(frozen=True)
+class Candidates:
+    cells: np.ndarray      # (n, 3) int, n <= CAND_K, 순위 순
+    p: np.ndarray          # (n,) int  지금 위치에서 그 칸까지 걸음 (passable(known) 위 최단거리)
+    h: np.ndarray          # (n,) int  그 칸에서 출발점까지 걸음 (state.dist_home)
+    los_gain: np.ndarray   # (n,) int  gainlos의 분자 (los_gain_scores)
+    ball_gain: np.ndarray  # (n,) int  gain의 분자 (gain_scores)
+candidates(state, *, k=CAND_K, table=None, radius=None, shield=False) -> Candidates
+hl_features(cand, state) -> np.ndarray     # (CAND_K * CAND_FEATS,) float32
+hl_mask(cand) -> np.ndarray                # (HL_N_ACTIONS,) bool; 빈 칸은 False, A_RETURN은 늘 True
+
+# macro.py (dev1)
+class MacroController:                     # 상위 행동 하나를 기본 행동으로 푼다
+    def reset(self) -> None
+    def needs_decision(self, state) -> bool
+    def start(self, hl_action: int, cand: Candidates) -> None
+    def next_action(self, state) -> int    # 기본 행동 0~6
+class HighLevelEnv(gym.Env):               # DroneExploreEnv를 감싼다. 인자는 DroneExploreEnv와 같다
+    observation_space = Box(-inf, inf, (HL_OBS_DIM,), float32); action_space = Discrete(HL_N_ACTIONS)
+    reset / step / action_masks / set_stage / state
+class HLPolicy:                            # contract.Policy. 평가·기록·장면은 이것으로 기본 행동 판을 만든다
+    def __init__(self, model, *, deterministic=True, shield=False)
+    def __call__(self, obs, mask, state) -> int
+```
+
+- **후보:** `frontier_cells(state.known)` 가운데 `P >= 1`, `H >= 0`, `P <= battery`인 칸. `P + H <= battery`는 거르지 않는다 (귀환 시점은 정책이 배운다). `shield=True`면 `P + H <= battery`도 거른다 (`ppo+shield`). 순위는 `pick_best`와 같은 비교로 `los_gain / P`가 큰 순, 같으면 `P`가 작은 순, 그다음 칸 튜플이 작은 순. 앞의 `k`개만 남긴다. 그러므로 후보가 있고 모두 `P + H <= battery`이면 0번 칸은 `gainlos`가 고르는 칸이다 (시험으로 확인).
+- **특징 (칸 i, 없는 칸은 모두 0):** `[1, P/BATTERY_NORM, H/BATTERY_NORM, (battery − P − H)/BATTERY_NORM, los_gain/GAIN_NORM, ball_gain/GAIN_NORM, (los_gain/P)/GAIN_NORM, (z_c − z)/HEIGHT_MAX, (y_c − y)/SIZE_MAX, (x_c − x)/SIZE_MAX]`. 관측은 `concat(hl_features(cand, state), obs["vec"])`, 길이 `HL_OBS_DIM`.
+- **매크로 규칙 (환경과 정책이 같은 코드를 쓴다):** 기본 행동을 하나 내기 전마다 `needs_decision(state)`을 본다. 진행 중인 매크로가 없거나, 후보 칸 매크로인데 `pos == c`이거나 `c`가 더는 경계 칸이 아니면 결정이 필요하다. 귀환 매크로는 판이 끝날 때까지 결정을 다시 하지 않는다.
+  - 후보 칸 `c`: `first_step(passable(known), pos, c)`.
+  - 귀환(`A_RETURN`): `home_step(state, dist_home)`. 출발점이면 착륙한다.
+- **`HighLevelEnv.step(a)`:** 매크로를 시작하고, 결정이 필요해지거나 판이 끝날 때까지 기본 환경을 굴린다. 보상은 그동안 받은 기본 보상의 합이다. `info`는 마지막 기본 `info`에 `macro_len`(기본 걸음 수)을 더한 것이다. 후보가 없으면 `A_RETURN`만 열린다. 막힌 행동이면 `ValueError`.
+- **`HLPolicy`:** `state.steps == 0`이면 매크로를 비운다 (판 사이에 상태를 들고 가지 않는다). 결정이 필요하면 `model.predict(관측, action_masks=hl_mask(cand), deterministic=deterministic)`로 고른다. 넘겨받은 기본 `mask`는 기본 행동이 열려 있는지 확인하는 데만 쓴다.
+- **같음 시험 (dev3):** 같은 건물·배터리·모델에서 `HighLevelEnv`로 굴린 기본 행동열과 `rollout.run_episode(env, HLPolicy(model))`의 행동열, 성공, 탐사율이 같아야 한다 (seed 20개).
+- **학습:** `train(..., kind="hl")`이면 `HighLevelEnv`와 MLP 정책을 쓴다 (설정은 dev1이 정해 `meta.json`과 보고에 적는다). 학습 기록의 `global_step`, `ep_len_mean`은 결정 횟수다. `load_policy(path, *, deterministic=True, shield=False)`는 관측 공간이 `(HL_OBS_DIM,)`인 모델이면 `HLPolicy`를 돌려준다. 그래서 `evaluate`, `eval_policy.py`, 장면 스크립트는 고치지 않는다 (`ppo+shield`면 `shield=True`로 부른다, dev2).
+- 기본 행동 정책(`kind="cnn"`, 지금까지의 `ppo_curr_*`)은 보조 결과로 남긴다. 판정 대상 `ppo`는 상위 행동 정책이다.
+
 ## 13. 화면 (`render.py`, `record.py`, `plots.py`, `viewer.py`, dev3) — 확정
 
 ```python

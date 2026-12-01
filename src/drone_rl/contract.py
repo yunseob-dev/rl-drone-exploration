@@ -23,7 +23,7 @@ from .core3d import DIRS3, HYP_SEEDS, HYP_SEEDS_EXTRA, Z_DOWN, Z_UP, Cell3, in_b
 from .mapgen3d import bfs_distances3
 
 __all__ = [
-    "A_LAND", "BATTERY_NORM", "BEAM_DEPTH", "CHECKPOINT_PCTS", "C_BATTERY", "DIRS3", "EVAL_RECORD_COLUMNS", "EVAL_SEEDS",
+    "A_LAND", "A_RETURN", "BATTERY_NORM", "CAND_FEATS", "CAND_K", "GAIN_NORM", "HL_N_ACTIONS", "HL_OBS_DIM", "BEAM_DEPTH", "CHECKPOINT_PCTS", "C_BATTERY", "DIRS3", "EVAL_RECORD_COLUMNS", "EVAL_SEEDS",
     "FAIL_BATTERY_OUT", "FREE", "HEIGHT_MAX", "HYP_SEEDS", "HYP_SEEDS_EXTRA", "K_BLOCKED", "K_FREE", "K_UNKNOWN",
     "LINTEL_DEPTH", "MAP_CHANNELS", "METHODS", "MIX_PREV", "N_ACTIONS", "N_MOVES", "OUTPUT_ROOT", "PRE_SEEDS",
     "PROMOTE_COVERAGE", "PROMOTE_RETURN_RATE", "PROMOTE_WINDOW", "R_REVEAL", "SEED_SETS", "SENSOR_RADIUS",
@@ -41,6 +41,18 @@ K_UNKNOWN, K_FREE, K_BLOCKED = 0, 1, 2
 N_MOVES = 6
 A_LAND = 6
 N_ACTIONS = 7
+
+# --- High-level action (decision 24): the policy picks one of CAND_K frontier candidates or returns home.
+# Moves are made by the macro controller (shortest path over known free cells), never by the network.
+# Candidate slots: frontier cells c with P[c] >= 1, H[c] >= 0 and P[c] <= battery (no P + H check: the policy has
+# to learn when to return; "ppo+shield" adds P + H <= battery), ranked like frontier.pick_best on the gainlos score
+# (los_gain / P, ties: smaller P, then smaller cell tuple), best first; empty slots are zero and masked.
+CAND_K = 8
+A_RETURN = CAND_K  # high-level action CAND_K: go home along H and land; always legal
+HL_N_ACTIONS = CAND_K + 1
+CAND_FEATS = 10  # per slot: valid, P, H, margin, los_gain, ball_gain, los_gain/P, dz, dy, dx (02-contracts)
+HL_OBS_DIM = CAND_K * CAND_FEATS + 8  # candidate block, then the primitive env's VEC_DIM vector unchanged
+GAIN_NORM = 1000.0  # divides gain counts (a radius-6 ball holds 925 cells)
 
 # --- Space. DRAFT values are settled by EXP-01 / EXP-02.
 SIZE_MAX = 32  # DRAFT: side of the largest building, used for normalisation
@@ -72,7 +84,7 @@ PRE_SEEDS = tuple(range(4_000_000, 4_000_200))  # pre-study measurements (EXP-01
 SEED_SETS = {"eval": EVAL_SEEDS, "val": VAL_SEEDS, "hyp": HYP_SEEDS, "hypx": HYP_SEEDS_EXTRA, "pre": PRE_SEEDS}
 
 FAIL_BATTERY_OUT = "battery_out"
-METHODS = ("random", "nearest", "gain", "gainlos", "oracle", "ppo", "ppo+shield")
+METHODS = ("random", "nearest", "gain", "gainlos", "oracle", "ppo", "ppo+shield")  # "ppo" = high-level policy (decision 24)
 
 
 @dataclass(frozen=True, eq=False)
