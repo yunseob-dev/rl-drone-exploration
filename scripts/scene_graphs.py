@@ -44,15 +44,18 @@ def main(argv=None) -> None:
     skipped, made = [], []
 
     if args.fake:
-        pspec, rule = f"{sc.FAKE_TAG}:gain", "nearest"
+        pspec, rule, shield = f"{sc.FAKE_TAG}:gain", "nearest", f"{sc.FAKE_TAG}:gainlos"
         methods = ["random", "nearest", "oracle"]
 
         def recs(spec, battery, seedset="hyp"):
             if spec == pspec:
                 return sc.fake_records("gain", battery, as_method="ppo")
+            if spec == shield:
+                return sc.fake_records("gainlos", battery, as_method="ppo+shield")
             return sc.fake_records(spec, battery)
     else:
         pspec, rule = args.policy, args.rule
+        shield = pspec.replace("ppo:", "ppo+shield:", 1)  # the same model with the return mask, supporting only
         methods = ["random", "nearest"] + ([rule] if rule != "nearest" else []) + ["oracle"]
 
         def recs(spec, battery, seedset="hyp"):
@@ -65,7 +68,9 @@ def main(argv=None) -> None:
     # Graph 1: effective coverage by battery level (hypothesis seeds), with return rate.
     by_label = {label(m, rule): [r for lv in levels for r in recs(m, lv)] for m in methods}
     by_label[label(pspec, rule)] = [r for lv in levels for r in recs(pspec, lv)]
-    save(plots.battery_curve(by_label), "g1_battery_curve.png")
+    shield_label = f"정책 + 귀환 마스크 {shield} (보조)"
+    by_label[shield_label] = [r for lv in levels for r in recs(shield, lv)]
+    save(plots.battery_curve(by_label, dashed=[shield_label]), "g1_battery_curve.png")
 
     # Graph 2 and 4 at the tight level.
     pol, rul = recs(pspec, args.battery), recs(rule, args.battery)
@@ -94,7 +99,7 @@ def main(argv=None) -> None:
 
     sc.write_selection(out, rule="all records of the named sets; no choosing",
                        chosen={"policy": pspec, "rule": rule, "tight": args.battery, "levels": levels,
-                               "run": args.run, "exp02_levels": args.exp02_levels},
+                               "shield": shield, "run": args.run, "exp02_levels": args.exp02_levels},
                        fake=args.fake, verdict={k: v for k, v in verdict.items() if k != "diffs"})
     sc.finish(out, fake=args.fake, scene=SCENE, made=made, skipped=skipped)
 

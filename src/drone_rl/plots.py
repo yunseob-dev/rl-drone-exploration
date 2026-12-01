@@ -69,11 +69,13 @@ def _default_summarize() -> Callable:
 
 # --- Graph 1: effective coverage by battery level, with return rate.
 
-def battery_curve(records_by_label: dict, *, summarize: Callable | None = None) -> Figure:
+def battery_curve(records_by_label: dict, *, summarize: Callable | None = None, dashed=()) -> Figure:
     """Per label, a line of mean effective coverage against battery level, and the return rate below.
 
     Records with level None are left out. Each (label, level) group goes through evaluate.summarize.
+    Labels in `dashed` are drawn with dashed lines (supporting measurements such as ppo+shield).
     """
+    dashed = set(dashed)
     setup_fonts()
     summarize = summarize or _default_summarize()
     fig = Figure(figsize=(7.0, 6.0), constrained_layout=True)
@@ -84,11 +86,12 @@ def battery_curve(records_by_label: dict, *, summarize: Callable | None = None) 
             continue
         sums = [summarize([r for r in records if r.level == lv]) for lv in levels]
         col = _colour(i)
-        ax_cov.plot(levels, [s["eff_coverage_mean"] for s in sums], "o-", color=col, label=label)
+        style = "o--" if label in dashed else "o-"
+        ax_cov.plot(levels, [s["eff_coverage_mean"] for s in sums], style, color=col, label=label)
         ret = [s["return_rate"] for s in sums]
         lo = [r - s["return_ci_low"] for r, s in zip(ret, sums)]
         hi = [s["return_ci_high"] - r for r, s in zip(ret, sums)]
-        ax_ret.errorbar(levels, ret, yerr=[lo, hi], fmt="o-", color=col, capsize=3, label=label)
+        ax_ret.errorbar(levels, ret, yerr=[lo, hi], fmt=style, color=col, capsize=3, label=label)
     ax_cov.set_ylabel("유효 탐사율 평균")
     ax_cov.set_ylim(0, 1)
     ax_cov.grid(alpha=0.3)

@@ -39,7 +39,11 @@ def main(argv=None) -> None:
     sc.write_selection(out, rule="per stage: smallest validation seed, middle of the stage's levels, chosen policy",
                        chosen={"policy": policy, "stages": chosen}, n_match=len(chosen), n_total=len(chosen),
                        fake=args.fake)
-    sc.finish(out, fake=args.fake, scene=SCENE, policy=policy)
+    ckpt = None
+    if not args.fake:
+        method, run, pct = sc.parse_policy_spec(policy)
+        ckpt = {"run": run, "pct": pct, "path": str(c.checkpoint_path(run, pct))} if run else None
+    sc.finish(out, fake=args.fake, scene=SCENE, policy=policy, checkpoint=ckpt)
 
 
 if __name__ == "__main__":

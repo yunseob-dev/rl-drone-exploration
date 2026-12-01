@@ -42,7 +42,8 @@ def main(argv=None) -> None:
                        fake=args.fake,
                        results=[{"policy": s, "steps": len(t.cells) - 1, "coverage": t.coverage[-1],
                                  "success": t.success} for s, t in zip(specs, traces)])
-    sc.finish(out, fake=args.fake, scene=SCENE, run=args.run, building=spec, battery=args.battery)
+    ckpts = None if args.fake else [{"pct": p, "path": str(c.checkpoint_path(args.run, p))} for p in c.CHECKPOINT_PCTS]
+    sc.finish(out, fake=args.fake, scene=SCENE, run=args.run, checkpoints=ckpts, building=spec, battery=args.battery)
 
 
 if __name__ == "__main__":

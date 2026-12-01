@@ -34,7 +34,8 @@ def main() -> None:
     sbs = record.side_by_side([near, rand], ["nearest", "random"], title="fixture  L1.0")
     record.write_gif(sbs, OUT / "sbs.gif")
     record.write_still(sbs[-1], OUT / "sbs_last.png")
-    viewer.write_html(near, OUT / "viewer_fixture.html", title="nearest  fixture 8x8x4  L1.0 (확인용)")
+    viewer.write_html(near, OUT / "viewer_fixture.html", title="nearest  fixture 8x8x4  L1.0 (확인용)",
+                      inline=False)
 
     # A real 32x32x6 building from the training seed range (scene seeds come later from video-plan.md rules).
     from drone_rl.evaluate import parse_battery, parse_building_spec
@@ -46,7 +47,7 @@ def main() -> None:
     record.write_gif(frames, OUT / "top_stage4_100.gif")
     record.write_still(frames[-1], OUT / "top_stage4_100_last.png")
     record.write_still(record.trace_frames(tr, view="layers")[-1], OUT / "layers_stage4_100_last.png")
-    viewer.write_html(tr, OUT / "viewer_stage4_100.html", title=f"nearest  {BIG}  L0.5 (확인용)")
+    viewer.write_html(tr, OUT / "viewer_stage4_100.html", title=f"nearest  {BIG}  L0.5 (확인용)", inline=False)
 
     # Graphs from episodes on the one fixture building at several battery levels (not a measurement: one building).
     recs = {}

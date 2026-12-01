@@ -30,7 +30,7 @@ def main(argv=None) -> None:
     spec = building_spec(args.fake)
     trace = sc.run_spec(POLICY, spec, args.battery)
     title = sc.tag(f"{POLICY}  {spec}  {args.battery}", args.fake)
-    viewer.write_html(trace, out / "viewer.html", title=title)
+    viewer.write_html(trace, out / "viewer.html", title=title, inline=False)
     record.write_still(record.trace_frames(trace, title=title)[-1], out / "top_last.png")
     command = f"uv run python scripts/viewer.py --policy {POLICY} --building {spec} --battery {args.battery}"
     sc.write_selection(out, rule="stage4, smallest validation seed, tight battery level, nearest",
