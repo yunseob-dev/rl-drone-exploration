@@ -5,6 +5,7 @@ Results: contract.exp_dir("exp03_rl-vs-frontier") / verdict.json and diffs_<leve
 in eval_records_path(record_name(...)).
 
     uv run python scripts/verdict.py --run ppo_curr_32 --pct 100 --workers 4
+    uv run python scripts/verdict.py --report     # markdown tables for the results document (summary.md)
 
 Default levels (design section 5, decision 18): the verdict at the tight levels L0.125, L0.25, L0.375 (one verdict
 per level), and the same set of methods at L0.5, L0.75, L1.0 for the battery curve only (no verdict).
@@ -216,10 +217,81 @@ def run_verdict(run: str, pct: int, levels=VERDICT_LEVELS, *, curve_levels=CURVE
     return out
 
 
+# --- report: verdict.json + hyp records -> markdown tables for the results document
+
+METHOD_LABEL = {"ppo": "정책 (PPO)", "ppo+shield": "정책 + 귀환 마스크", "random": "무작위", "nearest": "가까운 경계",
+                "gain": "이득 ÷ 거리", "gainlos": "이득 ÷ 거리 (가림)", "oracle": "지도를 아는 탐욕"}
+
+
+def _f(v, fmt=".4f") -> str:
+    return "-" if v is None else format(v, fmt)
+
+
+def _table(header, rows) -> list[str]:
+    return ["| " + " | ".join(header) + " |", "|" + "---|" * len(header)] + \
+        ["| " + " | ".join(str(x) for x in r) + " |" for r in rows]
+
+
+def report_markdown() -> str:
+    """Markdown tables for EXP-03 01_결과_및_결정사항.md from exp_dir/verdict.json, meta.json and the hyp records."""
+    d = c.exp_dir(EXP)
+    v = json.loads((d / "verdict.json").read_text(encoding="utf-8"))
+    meta = json.loads((d / "meta.json").read_text(encoding="utf-8"))
+    run, pct = meta["run"], meta["pct"]
+    lines = [f"측정 커밋 `{v['commit'][:7]}`, 정책 `ppo:{run}:{pct}`, 건물 묶음 `{FAMILY}`. "
+             f"판정 기준: min_diff {v['criteria']['min_diff']}, alpha {v['criteria']['alpha']}.", "",
+             "### 판정", ""]
+    rows = []
+    for tag, lv in v["levels"].items():
+        for r in lv["rounds"]:
+            rows.append((tag, lv["rule"], r["seedset"], r["n"], _f(r["mean_policy"]), _f(r["mean_rule"]),
+                         _f(r["mean_diff"], "+.4f"), f"{r['n_pos']} / {r['n_neg']} / {r['n_tie']}", _f(r["p"], ".4g"),
+                         r["verdict"], lv["final"]))
+    lines += _table(("수준", "규칙 (강)", "seed 묶음", "n", "정책", "규칙", "차이", "이김 / 짐 / 같음", "p", "판정",
+                     "최종"), rows)
+    cond, src = v["conditions"], v["conditions"]["sources"]
+    lines += ["", "### 판정의 조건 (10.2)", ""]
+    lines += _table(("조건", "값", "근거"), [
+        ("넘을 여지 5%p 이상 (EXP-02)", cond["headroom_ok"],
+         f"최대 {src['headroom_ok']['max_mean_diff']:.4f} (L{src['headroom_ok']['at_level']:g})"),
+        ("정책 검증 귀환 성공률 80% 이상 (관문 4)", cond["policy_return_ok"],
+         f"평균 {src['policy_return_ok']['mean']:.3f} ("
+         + ", ".join(f"{x:.3f}" for x in src["policy_return_ok"]["return_rates"]) + ")"),
+        ("규칙 기반 귀환 성공률 100%", cond["rule_return_ok"],
+         f"{sum(1 for x in src['rule_return_ok']['return_rates'].values() if x == 1.0)} / "
+         f"{len(src['rule_return_ok']['return_rates'])} 묶음 100%"),
+    ])
+    lines += ["", "### 방법별 성적 (가설 판정 seed `hyp`)", ""]
+    rows = []
+    tags = list(v["levels"]) + list(v.get("curve", {}))
+    for tag in tags:
+        rule = v["levels"][tag]["rule"] if tag in v["levels"] else None
+        names = v.get("curve", {}).get(tag) or [
+            c.record_name(*ev.parse_policy_spec(spec)[:2], FAMILY, "hyp", f"L{int(tag[1:]) / 1000:g}",
+                          pct=ev.parse_policy_spec(spec)[2])
+            for spec in section4_specs(f"ppo:{run}:{pct}", f"ppo+shield:{run}:{pct}", rule)]
+        for name in names:
+            recs = ev.load_records(name)
+            s = ev.summarize(recs)
+            method = recs[0].method
+            rows.append((tag, METHOD_LABEL.get(method, method) + (" ← 비교 상대" if method == rule else ""),
+                         s["n"], _f(s["eff_coverage_mean"]),
+                         f"{s['return_rate']:.3f} [{s['return_ci_low']:.3f}, {s['return_ci_high']:.3f}]",
+                         _f(s["coverage_success_mean"]), _f(s["battery_left_median"], ".1f"),
+                         f"{s['fail_returning']} / {s['fail_exploring']}"))
+    lines += _table(("수준", "방법", "판 수", "유효 탐사율", "귀환 성공률 [95% CI]", "돌아온 판 탐사율",
+                     "남은 배터리 중앙값", "실패: 돌아오다 / 탐사하다"), rows)
+    lines += ["", "판정 수준 밖의 수준(곡선)은 판정하지 않는다. 값은 `verdict.json`과 "
+              "`outputs/eval/*_stage4_hyp_*`에서 만든 것이다 (측정)."]
+    return "\n".join(lines) + "\n"
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--run", required=True, help="training run of the chosen checkpoint")
-    ap.add_argument("--pct", type=int, required=True, help="checkpoint percent chosen on val (design section 5)")
+    ap.add_argument("--run", help="training run of the chosen checkpoint")
+    ap.add_argument("--pct", type=int, help="checkpoint percent chosen on val (design section 5)")
+    ap.add_argument("--report", action="store_true",
+                    help="measure nothing: print markdown tables from verdict.json and the records, write summary.md")
     ap.add_argument("--levels", nargs="+", default=list(VERDICT_LEVELS),
                     help="tight battery levels, one verdict each (default: design section 5)")
     ap.add_argument("--curve-levels", nargs="*", default=list(CURVE_LEVELS),
@@ -230,6 +302,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--alpha", type=float, default=0.05, help="design 10.1 (use the fixed value)")
     ap.add_argument("--workers", type=int, default=4)
     args = ap.parse_args(argv)
+    if args.report:
+        text = report_markdown()
+        (c.exp_dir(EXP) / "summary.md").write_text(text, encoding="utf-8")
+        print(text)
+        return 0
+    if args.run is None or args.pct is None:
+        ap.error("--run and --pct are required unless --report")
     rules = dict(r.split("=", 1) for r in args.rule)
     try:
         out = run_verdict(args.run, args.pct, args.levels, curve_levels=args.curve_levels, workers=args.workers,
