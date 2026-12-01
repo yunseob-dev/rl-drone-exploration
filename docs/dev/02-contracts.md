@@ -452,6 +452,7 @@ sign_test_p(n_pos, n_neg) -> float      # 양쪽 꼬리 정확 이항 검정
 
 - `evaluate`: `buildings(family, seedset)`의 건물마다, `reps`번씩 굴려 판마다 한 줄을 낸다. 굴린 기록을 `save_records(records, name)`로 저장하고 돌려준다. `name=None`이면 `record_name(...)`으로 짓는다. `sensor_radius`는 환경과 정책에 함께 넘긴다 (측정 전용).
 - 환경은 `DroneExploreEnv(shield=(정책이 ppo+shield인가), sensor_radius=...)` 하나를 만들어 판마다 `reset(options=...)`으로 쓴다.
+- `run_batch(policy_spec, family, seedset, battery_spec, *, reps=1, sensor_radius=None, workers=1) -> list[EpisodeRecord]`: 건물 단위로 프로세스 `workers`개에 나눠 굴리고 `(seed, rep)` 순서로 모은다. `workers`가 달라도 기록은 `decide_ms` 말고 같다. `save_batch(records, name, **meta)`는 기록과 `meta.json`을 쓴다. `evaluate`는 이 둘로 만든다.
 - **정책을 만드는 때**: `random`은 판마다 `make_policy(spec, seed=building.seed * 1000 + rep)`로 새로 만든다. 나머지(결정적 규칙, `ppo`)는 `evaluate` 호출마다 한 번 만든다. 정책은 판 사이에 상태를 들고 가지 않으므로 결과는 같다.
 - `reps`: 같은 건물을 굴리는 횟수. 결정적 방법은 1이다. `random`만 여러 번 굴린다 (`EXP-02`는 5).
 - `summarize`의 키는 `contract.SUMMARY_KEYS`다: 판 수, 돌아온 판 수, 귀환 성공률과 95% 신뢰구간(Wilson), 유효 탐사율 평균, 탐사율 평균, 돌아온 판만의 탐사율 평균, 걸음 수의 중앙값(모든 판), 남은 배터리의 중앙값(돌아온 판만), 실패 내역(`returning_at_end`가 `True`인 판 = 돌아오다 모자람, `False` = 탐사하다 끊김). 돌아온 판이 없으면 돌아온 판만의 값은 `None`이다.

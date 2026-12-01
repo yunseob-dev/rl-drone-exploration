@@ -64,7 +64,7 @@
 | `src/drone_rl/core.py`, `core3d.py`, `astar3d.py`, `mapgen3d.py` | **동결** | 배관 저장소에서 복사한 것. 고치지 않는다 |
 | `src/drone_rl/mapgen.py` | dev1 | 복사한 것. 문 위치를 돌려주는 함수 `generate_with_doors` 하나와, 그것을 위해 `_divide`·`_cut_doors`에 기본값이 `None`인 기록 인자만 더한다 (`02-contracts.md` 6절). 기존 `generate`의 출력과 난수 순서는 바뀌면 안 된다 |
 | `src/drone_rl/building.py`, `sensor.py`, `homing.py`, `env.py`, `ppo.py` | dev1 | — |
-| `scripts/train_ppo.py`, `scripts/measure_env.py` | dev1 | `measure_env.py`는 `EXP-01`의 측정 스크립트 |
+| `scripts/train_ppo.py`, `scripts/measure_env.py`, `scripts/exp01_*.py` | dev1 | `measure_env.py`와 `exp01_*.py`는 `EXP-01`의 측정 스크립트 |
 | `src/drone_rl/frontier.py`, `evaluate.py` | dev2 | — |
 | `scripts/eval_policy.py`, `scripts/eval_summary.py`, `scripts/measure_headroom.py`, `scripts/verdict.py` | dev2 | `measure_headroom.py`는 `EXP-02`, `verdict.py`는 `EXP-03` |
 | `src/drone_rl/render.py`, `record.py`, `plots.py`, `viewer.py`, `viewer_page.html` | dev3 | — |
