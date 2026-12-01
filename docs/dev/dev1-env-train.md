@@ -7,7 +7,7 @@
 - 기준 문서: `docs/research/00.Background/problem-scope.md`, `docs/research/00.Background/rl-formulation.md`
 - 그림: [`03-flows.md`](03-flows.md)의 2~6, 10, 11
 - 시험: [`04-test-plan.md`](04-test-plan.md)의 `mapgen` 문 위치, `building`, `sensor`, `homing`, `env`, `ppo`
-- 참고 코드 (복사하지 말고 다듬어서): 배관 저장소 `/Users/yunseobyuk/Documents/261125-rl-pipe-routing/src/pipe_rl/`의 `env3d.py`(마스킹, 조각 자르기), `ppo.py`(`SmallCNN`, 커리큘럼 콜백, 학습 기록)
+- 참고 코드 (선택. 읽을 수 있으면 복사하지 말고 다듬어서. 없어도 이 저장소의 문서만으로 만든다): 배관 저장소 `/Users/yunseobyuk/Documents/261125-rl-pipe-routing/src/pipe_rl/`의 `env3d.py`(마스킹, 조각 자르기), `ppo.py`(`SmallCNN`, 커리큘럼 콜백, 학습 기록)
 
 **다른 두 세션이 환경을 기다린다.** 아래 순서를 지키고, 단계마다 병합 요청을 보낸다.
 
@@ -55,7 +55,7 @@
 - 건물과 인자는 설계 문서 5절의 표를 따른다: 16×16×4는 2단계의 `gen`, 32×32×6과 32×32×8은 3단계의 `gen`에 `height`만 바꿔 `building.generate`를 직접 부른다. 밀도는 `furniture_density`, 문 위 벽 없음은 `lintel_depth=0`.
 - 반경과 높이는 상수를 고치지 않고 `DroneExploreEnv(sensor_radius=..., height_max=...)`로 준다. 32×32×8은 `height_max=8`.
 - 건물은 `PRE_SEEDS`만 쓴다. 결과는 `exp_dir("exp01_env-speed-and-3d-check")`에 설계 문서 9절의 파일 이름으로 남긴다.
-- 배관 환경의 속도(10절 1·2행의 기준)는 조율 세션이 잰다(0-5).
+- 속도 기준은 절대값(32×32×6에서 초당 500걸음)이다. 배관 환경과 비교하지 않는다.
 - 보고에 설계 문서 10절의 어느 줄에 해당하는지 적는다. 숫자의 확정은 조율 세션이 한다.
 
 ### 6. 학습 `src/drone_rl/ppo.py`, `scripts/train_ppo.py` (1-3, 1-4가 병합되면 시작)

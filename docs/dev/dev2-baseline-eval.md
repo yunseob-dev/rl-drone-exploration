@@ -7,7 +7,7 @@
 - 기준 문서: `docs/research/00.Background/rl-formulation.md`의 "기준선", `docs/research/00.Background/research-definition.md`의 "주 지표"와 "가설"
 - 그림: [`03-flows.md`](03-flows.md)의 7, 8, 9
 - 시험: [`04-test-plan.md`](04-test-plan.md)의 `frontier`, `evaluate`
-- 참고 코드 (복사하지 말고 다듬어서): 배관 저장소 `/Users/yunseobyuk/Documents/261125-rl-pipe-routing/src/pipe_rl/evaluate.py`(지정 문자열 해석, 기록 저장, 요약, 짝 비교)
+- 참고 코드 (선택. 읽을 수 있으면 복사하지 말고 다듬어서. 없어도 이 저장소의 문서만으로 만든다): 배관 저장소 `/Users/yunseobyuk/Documents/261125-rl-pipe-routing/src/pipe_rl/evaluate.py`(지정 문자열 해석, 기록 저장, 요약, 짝 비교)
 
 환경(dev1)이 병합되기 전에는 손으로 만든 `ExploreState`와 가짜 환경 `drone_rl.fake_env.FakeEnv`로 개발하고 시험한다.
 

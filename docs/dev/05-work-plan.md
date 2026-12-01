@@ -10,9 +10,8 @@
 | 0-2 | 조율 | `contract.py`와 `tests/test_contract.py` | 0-1 | `04-test-plan.md`의 해당 시험 통과 |
 | 0-3 | 조율 | `rollout.py`, `fake_env.py`와 `tests/test_rollout.py` | 0-2 | 같다 |
 | 0-4 | 조율 | `.gitignore`에 `outputs/` 추가, 작업 폴더 3개 만들기(`scripts/setup_worktrees.sh`, 맥북에서), 세 세션에 알림 | 0-3 | 작업 폴더에서 시험 통과 |
-| 0-5 | 조율 | 배관 환경(3D 32×32×4)의 초당 걸음 수를 같은 맥북에서 잰다 (배관 저장소에서) | 0-4 | `EXP-01` 10절 1·2행의 기준값 |
 | 0-6 | 조율 | `scripts/progress.py`와 `tests/test_progress.py` (`00-rules.md`의 "진행률 측정") | 0-4 | 진행률 출력 |
-| 0-7 | 조율 | `EXP-01` 10절의 숫자를 고정하고 커밋 | 0-5 | 고정 상태 줄에 날짜와 커밋 |
+| 0-7 | 조율 | `EXP-01` 10절의 숫자를 고정하고 커밋 | 0-4 | 고정 상태 줄에 날짜와 커밋 (2026-11-30 끝, 12-01에 1·2행을 절대 기준으로) |
 | 1-1 | dev1 | `sensor.py` | 0-4 | 시험 통과, 병합 |
 | 1-2 | dev1 | `homing.py` | 0-4 | 시험 통과, 병합 |
 | 1-3 | dev1 | `env.py` (`fixture_building`과 손으로 만든 건물, 시험용 sampler로) | 1-1, 1-2 | 시험 통과, **바로 병합 요청** |
@@ -49,7 +48,7 @@
 ```mermaid
 flowchart LR
     T0["0-1~0-4: 공통 약속 코드<br/>(조율)"]
-    T05["0-5 배관 환경 속도<br/>0-7 EXP-01 기준 고정<br/>(조율)"]
+    T05["0-7 EXP-01 기준 고정<br/>(조율)"]
 
     subgraph D1["dev1"]
         T11["1-1 sensor"]

@@ -7,7 +7,7 @@
 - 기준 문서: `docs/research/00.Background/video-plan.md`
 - 그림: [`03-flows.md`](03-flows.md)의 12
 - 시험: [`04-test-plan.md`](04-test-plan.md)의 `render`, `record`, `plots`, `viewer`
-- 참고 코드 (복사하지 말고 다듬어서): 배관 저장소 `/Users/yunseobyuk/Documents/261125-rl-pipe-routing/src/pipe_rl/`의 `render3d.py`, `record.py`, `plots.py`, `scripts/scene*.py`. 3D 화면은 배관 저장소의 작업 폴더 `/Users/yunseobyuk/Documents/261125-rl-pipe-routing/.worktrees/viewer`의 `src/pipe_rl/viewer.py`, `viewer_page.html`, `scripts/viewer.py`
+- 참고 코드 (선택. 읽을 수 있으면 복사하지 말고 다듬어서. 없어도 이 저장소의 문서만으로 만든다): 배관 저장소 `/Users/yunseobyuk/Documents/261125-rl-pipe-routing/src/pipe_rl/`의 `render3d.py`, `record.py`, `plots.py`, `scripts/scene*.py`. 3D 화면은 배관 저장소의 작업 폴더 `/Users/yunseobyuk/Documents/261125-rl-pipe-routing/.worktrees/viewer`의 `src/pipe_rl/viewer.py`, `viewer_page.html`, `scripts/viewer.py`
 
 환경과 평가 기록이 병합되기 전에는 `contract.fixture_building()`, 손으로 만든 `EpisodeTrace`, 가짜 환경 `drone_rl.fake_env.FakeEnv`로 굴린 trace로 개발하고 시험한다.
 
