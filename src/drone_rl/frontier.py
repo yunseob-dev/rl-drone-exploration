@@ -18,18 +18,21 @@ No policy keeps state between steps or episodes: the target is chosen again at e
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
+from functools import cmp_to_key
+
 import numpy as np
 
 from .contract import (
-    A_LAND, FREE, K_BLOCKED, K_FREE, K_UNKNOWN, N_MOVES, SENSOR_RADIUS, Building, Cell3, ExploreState, in_bounds,
-    neighbor, passable,
+    A_LAND, A_RETURN, BATTERY_NORM, CAND_FEATS, CAND_K, FREE, GAIN_NORM, HEIGHT_MAX, HL_N_ACTIONS, K_BLOCKED, K_FREE,
+    K_UNKNOWN, N_MOVES, SENSOR_RADIUS, SIZE_MAX, Building, Cell3, ExploreState, in_bounds, neighbor, passable,
 )
 from .sensor import RayTable, ray_table, visible
 
 __all__ = [
-    "GainFrontier", "NearestFrontier", "OraclePolicy", "RandomPolicy", "ball_offsets", "distances", "first_step",
-    "frontier_cells",
-    "gain_scores", "home_step", "los_gain_scores", "make_frontier_policy", "pick_best",
+    "Candidates", "GainFrontier", "NearestFrontier", "OraclePolicy", "RandomPolicy", "ball_offsets", "candidates",
+    "distances", "first_step", "frontier_cells", "frontier_ph", "gain_scores", "hl_features", "hl_mask", "home_step",
+    "los_gain_scores", "make_frontier_policy", "pick_best",
 ]
 
 
@@ -195,6 +198,18 @@ def home_step(state: ExploreState, home: np.ndarray) -> int:
     raise AssertionError(f"no neighbour of {pos} is closer to home (H[pos] = {home[pos]})")
 
 
+def frontier_ph(state: ExploreState) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """(passable grid, frontier cells, P, H) over the drone's map; P and H are -1 where unreachable."""
+    grid = passable(state.known)
+    cells = frontier_cells(state.known)
+    if len(cells) == 0:
+        empty = np.zeros(0, dtype=np.int64)
+        return grid, cells, empty, empty
+    p = distances(grid, state.pos)[cells[:, 0], cells[:, 1], cells[:, 2]].astype(np.int64)
+    h = np.asarray(state.dist_home)[cells[:, 0], cells[:, 1], cells[:, 2]].astype(np.int64)
+    return grid, cells, p, h
+
+
 class _Frontier:
     """Shared step for the frontier methods: P over the drone's map, filter, score, first move."""
 
@@ -207,17 +222,11 @@ class _Frontier:
         raise NotImplementedError
 
     def __call__(self, obs, mask, state: ExploreState) -> int:
-        grid = passable(state.known)
-        home = state.dist_home
-        cells = frontier_cells(state.known)
-        if len(cells):
-            p_all = distances(grid, state.pos)
-            p = p_all[cells[:, 0], cells[:, 1], cells[:, 2]].astype(np.int64)
-            h = home[cells[:, 0], cells[:, 1], cells[:, 2]].astype(np.int64)
-            keep = (p >= 1) & (h >= 0) & (p + h <= int(state.battery))
-            cells, p = cells[keep], p[keep]
+        grid, cells, p, h = frontier_ph(state)
+        keep = (p >= 1) & (h >= 0) & (p + h <= int(state.battery))
+        cells, p = cells[keep], p[keep]
         if len(cells) == 0:
-            return home_step(state, home)
+            return home_step(state, state.dist_home)
         num, den = self.score(state.known, cells, p)
         return first_step(grid, state.pos, pick_best(cells, num, den))
 
@@ -319,6 +328,82 @@ class RandomPolicy:
         if not cands:
             return home_step(state, home)
         return int(cands[self.rng.integers(len(cands))])
+
+
+# --- High-level action (02-contracts.md, section 12b, decision 24): ranked frontier candidates for the policy
+
+@dataclass(frozen=True)
+class Candidates:
+    cells: np.ndarray  # (n, 3) int, n <= CAND_K, in rank order
+    p: np.ndarray  # (n,) int, moves from the drone (passable(known))
+    h: np.ndarray  # (n,) int, moves to the start (state.dist_home)
+    los_gain: np.ndarray  # (n,) int, numerator of gainlos (los_gain_scores)
+    ball_gain: np.ndarray  # (n,) int, numerator of gain (gain_scores)
+
+
+def _rank_cmp(a: tuple, b: tuple) -> int:
+    """pick_best's order: larger los_gain / P first (integer cross products), then smaller P, then smaller cell."""
+    (ga, pa, ca), (gb, pb, cb) = a, b
+    lhs, rhs = ga * pb, gb * pa
+    if lhs != rhs:
+        return -1 if lhs > rhs else 1
+    if pa != pb:
+        return -1 if pa < pb else 1
+    return -1 if ca < cb else (1 if ca > cb else 0)
+
+
+def candidates(state: ExploreState, *, k: int = CAND_K, table: RayTable | None = None, radius: int | None = None,
+               shield: bool = False) -> Candidates:
+    """The k best frontier cells for the high-level policy: P >= 1, H >= 0, P <= battery (and P + H <= battery
+    with shield), ranked like gainlos. When every candidate also satisfies P + H <= battery, the first one is the
+    cell gainlos would pick."""
+    if table is None:
+        table = ray_table(SENSOR_RADIUS if radius is None else int(radius))
+    _, cells, p, h = frontier_ph(state)
+    b = int(state.battery)
+    keep = (p >= 1) & (h >= 0) & (p <= b)
+    if shield:
+        keep &= p + h <= b
+    cells, p, h = cells[keep], p[keep], h[keep]
+    los = los_gain_scores(state.known, cells, table)
+    order = sorted(range(len(cells)), key=cmp_to_key(lambda i, j: _rank_cmp(
+        (int(los[i]), int(p[i]), tuple(int(v) for v in cells[i])),
+        (int(los[j]), int(p[j]), tuple(int(v) for v in cells[j])))))[:k]
+    idx = np.array(order, dtype=np.int64)
+    cells, p, h, los = cells[idx].reshape(-1, 3), p[idx], h[idx], los[idx]
+    ball = gain_scores(state.known, cells, table.radius)
+    return Candidates(cells.astype(np.int64), p.astype(np.int64), h.astype(np.int64), los.astype(np.int64),
+                      ball.astype(np.int64))
+
+
+def hl_features(cand: Candidates, state: ExploreState) -> np.ndarray:
+    """(CAND_K * CAND_FEATS,) float32, one row per slot (empty slots all 0):
+    [1, P, H, battery - P - H (all / BATTERY_NORM), los_gain, ball_gain, los_gain / P (all / GAIN_NORM),
+     dz / HEIGHT_MAX, dy / SIZE_MAX, dx / SIZE_MAX] with d = candidate - drone."""
+    out = np.zeros((CAND_K, CAND_FEATS), dtype=np.float32)
+    n = min(len(cand.cells), CAND_K)
+    if n:
+        p, h = cand.p[:n].astype(np.float64), cand.h[:n].astype(np.float64)
+        d = cand.cells[:n] - np.asarray(state.pos, dtype=np.int64)
+        out[:n, 0] = 1.0
+        out[:n, 1] = p / BATTERY_NORM
+        out[:n, 2] = h / BATTERY_NORM
+        out[:n, 3] = (int(state.battery) - p - h) / BATTERY_NORM
+        out[:n, 4] = cand.los_gain[:n] / GAIN_NORM
+        out[:n, 5] = cand.ball_gain[:n] / GAIN_NORM
+        out[:n, 6] = cand.los_gain[:n] / p / GAIN_NORM
+        out[:n, 7] = d[:, 0] / HEIGHT_MAX
+        out[:n, 8] = d[:, 1] / SIZE_MAX
+        out[:n, 9] = d[:, 2] / SIZE_MAX
+    return out.ravel()
+
+
+def hl_mask(cand: Candidates) -> np.ndarray:
+    """(HL_N_ACTIONS,) bool: candidate slots that hold a cell, and A_RETURN always."""
+    mask = np.zeros(HL_N_ACTIONS, dtype=bool)
+    mask[:min(len(cand.cells), CAND_K)] = True
+    mask[A_RETURN] = True
+    return mask
 
 
 def make_frontier_policy(method: str, seed: int = 0, *, sensor_radius: int | None = None):

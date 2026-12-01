@@ -31,9 +31,13 @@
 | 3-4 | dev3 | 장면 1·2 (문제 소개, 경계 기반 탐사) | 관문 1, 2-3, 3-3b | 장면 폴더에 소재. 빠듯한 수준이 정해지면(4-1) 다시 만든다 |
 | 4-1 | 조율 | 빠듯한 조건, 넘어야 할 선, 승급 기준, `BATTERY_NORM`을 확정하고 `EXP-03`의 판정 기준을 고정 | 관문 2 | 사용자 확인, 커밋 |
 | 4-2 | dev1 | `ppo.py`, `scripts/train_ppo.py` | 1-3, 1-4 | 시험 통과, 병합 |
-| 4-3 | dev1 | 16칸 학습 시험 (1 → 2단계) | 4-1, 4-2 | 보고 → **관문 3** |
-| 4-4 | drone-train-s0 | 32칸 본 학습 `ppo_curr_32` (1 → 2 → 3 → 4단계, 400만 step), 검증 seed로 체크포인트 고르기 | 4-2 (관문 3과 병렬, 결정 21) | 보고 → **관문 4** |
-| 4-5 | drone-train-s1, dev1 | 학습 seed 반복 `ppo_curr_32_s1`, `ppo_curr_32_s2` (판정에 쓰지 않음) | 4-2 | 보고 |
+| 4-3 | dev1 | 16칸 학습 시험 (1 → 2단계), 기본 행동 정책 | 4-1, 4-2 | 보고 → 관문 3 실패, 대응 셋도 실패 (결정 22, 24) |
+| 4-6 | dev2 | `frontier.candidates`, `hl_features`, `hl_mask` (02-contracts 12b절) | 결정 24 | 시험 통과, 병합 |
+| 4-7 | dev1 | `macro.py` (`MacroController`, `HighLevelEnv`, `HLPolicy`), `ppo.train(kind="hl")`, `load_policy` 판별 | 4-6 | 시험 통과, 병합 |
+| 4-8 | dev3 | 같음 시험 `tests/test_macro_equivalence.py` | 4-7 | 시험 통과, 병합 |
+| 4-9 | dev1 | 16칸 학습 시험, 상위 행동 정책 `hl_curr_16` (1 → 2단계) | 4-7 | 보고 → **관문 3** |
+| 4-4 | drone-train-s0 | 32칸 본 학습: 상위 행동 정책 `hl_curr_32` (1 → 2 → 3 → 4단계), 검증 seed로 체크포인트 고르기. 기본 행동 `ppo_curr_32`는 보조로 끝까지 | 4-9 (결정 24) | 보고 → **관문 4** |
+| 4-5 | drone-train-s1, dev1 | 학습 seed 반복 `hl_curr_32_s1`, `hl_curr_32_s2` (판정에 쓰지 않음). 기본 행동 `ppo_curr_32_s1`은 보조로 끝까지 | 4-9 | 보고 |
 | 5-1 | dev2 | `scripts/verdict.py`와 `EXP-03` 측정 (가설 판정 seed, 한 번) | 관문 4 | 기록 CSV와 판정 → 조율 세션 |
 | 5-2 | dev2 | 평가 seed 최종 성적, 학습 seed 반복의 평가 (하게 되면) | 5-1 | 기록 CSV |
 | 6-1 | dev3 | 장면 3~8, 그래프 1~5 (`EXP-02` 곡선 포함) | 5-1 | 장면 폴더에 소재, 사용자 확인 |

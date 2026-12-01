@@ -1,0 +1,14 @@
+reusing nearest_stage2_pre_L0500 (commit a9b1d74)
+reusing nearest_stage2_pre_L1000 (commit a9b1d74)
+reusing nearest_stage2_pre_L1500 (commit a9b1d74)
+stage 1 L1.5: nearest eff_coverage 1.0000 (n 200)
+stage 2 L0.5: nearest eff_coverage 0.8389 (n 200)
+stage 2 L1: nearest eff_coverage 0.9982 (n 200)
+stage 2 L1.5: nearest eff_coverage 1.0000 (n 200)
+stage 3 L1: nearest eff_coverage 0.9417 (n 200)
+stage 3 L1.25: nearest eff_coverage 0.9959 (n 200)
+stage 3 L1.5: nearest eff_coverage 1.0000 (n 200)
+
+real	2m14.862s
+user	8m54.064s
+sys	0m0.315s

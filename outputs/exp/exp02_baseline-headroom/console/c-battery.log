@@ -1,0 +1,5 @@
+C_BATTERY (stage4, pre, n 200): median 0.6247  q1 0.5677  q3 0.6808  min 0.3694  max 0.8659  not reaching 95%: 0
+
+real	0m52.739s
+user	3m26.430s
+sys	0m0.137s
