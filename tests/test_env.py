@@ -245,3 +245,53 @@ def test_set_stage_pickles():
     env.set_stage(1, c.MIX_PREV)
     assert env.sampler.mix_prev == 0.0
     assert pickle.loads(pickle.dumps(env.sampler)).k == 1
+
+
+def test_stage_sampler():
+    from drone_rl.env import StageSampler
+
+    s = StageSampler(2, mix_prev=0.5)
+    rng = np.random.default_rng(0)
+    ref = np.random.default_rng(0)
+    stages = []
+    for _ in range(120):
+        b, bat, k = s(rng)
+        mixed = ref.random() < 0.5
+        seed = int(ref.integers(*c.TRAIN_SEED_RANGE))
+        lo, hi = c.stage(k)["levels"]
+        level = ref.uniform(lo, hi)
+        assert k == (1 if mixed else 2) and b.seed == seed
+        assert c.TRAIN_SEED_RANGE[0] <= b.seed < c.TRAIN_SEED_RANGE[1] and lo <= level <= hi
+        assert bat == c.battery_for(b, level) and b.size == c.stage(k)["size"]
+        stages.append(k)
+    assert 0.35 < stages.count(1) / len(stages) < 0.65
+    s1 = StageSampler(1, mix_prev=0.9)
+    assert all(s1(rng)[2] == 1 for _ in range(10))
+    assert pickle.loads(pickle.dumps(s)).mix_prev == 0.5
+    env = DroneExploreEnv(StageSampler(2))
+    _, info = env.reset(seed=1)
+    assert info["stage"] == 2 and env.building.size == 16
+    env = DroneExploreEnv()  # default sampler is StageSampler(2)
+    _, info = env.reset(seed=1)
+    assert info["stage"] == 2
+
+
+@pytest.mark.parametrize("k", [2, 3])
+def test_invariants_on_stage_buildings(k):
+    from drone_rl.env import StageSampler
+
+    env = DroneExploreEnv(StageSampler(k))
+    for ep in range(3):
+        obs, info = env.reset(seed=ep)
+        cov = _check_invariants(env, info, 0.0)
+        pol = random_policy(ep)
+        total = 0.0
+        while True:
+            mask = env.action_masks()
+            assert mask.any()
+            obs, r, term, _, info = env.step(pol(obs, mask, env.state()))
+            total += r
+            cov = _check_invariants(env, info, cov)
+            if term:
+                break
+        assert total == pytest.approx(c.R_REVEAL * (info["coverage"] if info["success"] else 0.0), abs=1e-9)
