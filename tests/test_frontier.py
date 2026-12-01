@@ -6,6 +6,7 @@ building.py is merged; the stage-2 runs move here then.
 """
 from __future__ import annotations
 
+import dataclasses
 import itertools
 
 import numpy as np
@@ -503,3 +504,79 @@ def test_hl_mask_and_features():
     assert f.hl_mask(empty).tolist() == [False] * c.CAND_K + [True]
     assert (f.hl_features(empty, s) == 0).all()
     assert c.HL_OBS_DIM == feats.size + c.VEC_DIM
+
+
+# --- oracle_cand<K> (EXP-04, check 1)
+
+class Recording(f.OracleCandPolicy):
+    """Records (state, candidates, chosen target) at every decision."""
+
+    def __init__(self, k):
+        super().__init__(k)
+        self.log = []
+
+    def __call__(self, obs, mask, state):
+        deciding = self.macro.needs_decision(state)
+        a = super().__call__(obs, mask, state)
+        if deciding:
+            cand = f.candidates(state, k=self.k, shield=True)
+            snap = dataclasses.replace(state, known=state.known.copy())  # state arrays are live views
+            self.log.append((snap, cand, self.macro.target if self.macro.mode == "cand" else None))
+        return a
+
+
+def brute_gain(building, known, cell):
+    vis = sensor.visible(building.grid, tuple(int(v) for v in cell), sensor.ray_table(c.SENSOR_RADIUS))
+    return sum(1 for z, y, x in vis if building.grid[z, y, x] == c.FREE and known[z, y, x] == c.K_UNKNOWN)
+
+
+@pytest.mark.parametrize("building", BUILDINGS, ids=["fixture", "two_rooms", "tall"])
+@pytest.mark.parametrize("level", LEVELS)
+@pytest.mark.parametrize("k", [1, 8, 16])
+def test_oracle_cand_comes_back_and_stays_inside_the_candidates(building, level, k):
+    p = Recording(k)
+    trace = run_episode(DroneExploreEnv(), p, building, c.battery_for(building, level))
+    assert trace.success
+    for s, cand, target in p.log:
+        if target is not None:
+            assert target in {tuple(int(v) for v in r) for r in cand.cells}
+            assert len(cand.cells) <= k
+
+
+def test_oracle_cand_is_deterministic_and_needs_truth():
+    b = TWO_ROOMS
+    one, two = (run_episode(DroneExploreEnv(), f.make_frontier_policy("oracle_cand8"), b, 40) for _ in range(2))
+    assert one.actions == two.actions
+    p = f.make_frontier_policy("oracle_cand16")
+    assert p.needs_truth and p.k == 16
+    env = DroneExploreEnv()
+    env.reset(options={"building": b, "battery": 40})
+    with pytest.raises(RuntimeError):
+        p({}, env.action_masks(), env.state())
+
+
+def test_oracle_cand_choice_by_hand():
+    """At every decision: the candidate with the largest (true newly revealed free cells) / P, gain > 0 only, ties
+    smaller P then smaller cell; recomputed here with sensor.visible directly."""
+    decisions = 0
+    for b in BUILDINGS:
+        p = Recording(8)
+        run_episode(DroneExploreEnv(), p, b, c.battery_for(b, 1.0))
+        decisions += len(p.log)
+        check_choices(b, p.log)
+    assert decisions >= 6
+
+
+def check_choices(b, log):
+    for s, cand, target in log:
+        scored = [(brute_gain(b, s.known, cell), int(pp), tuple(int(v) for v in cell))
+                  for cell, pp in zip(cand.cells, cand.p)]
+        scored = [x for x in scored if x[0] > 0]
+        if not scored:
+            assert target is None
+            continue
+        best = scored[0]
+        for g, pp, cell in scored[1:]:
+            if g * best[1] > best[0] * pp or (g * best[1] == best[0] * pp and (pp, cell) < (best[1], best[2])):
+                best = (g, pp, cell)
+        assert target == best[2]
