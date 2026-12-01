@@ -242,7 +242,7 @@ flowchart TD
 sequenceDiagram
     participant T as scripts/train_ppo.py
     participant M as MaskablePPO
-    participant VE as VecEnv (환경 8개)
+    participant VE as VecEnv (환경 4개)
     participant CB as CurriculumCallback
     participant L as train.csv
     participant CK as 체크포인트
@@ -337,14 +337,14 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
-    participant D as 개발 세션 (작업 폴더)
-    participant O as 조율 세션 (본 작업 트리)
+    participant D as 개발 세션 (클라우드)
+    participant O as 조율 세션 (클라우드)
     participant U as 사용자
 
     D->>D: uv run pytest -q 전부 통과
-    D->>D: 자기 브랜치에 커밋
-    D->>O: 병합 요청 (브랜치, 커밋, 한 일, 시험 수)
-    O->>O: git diff --stat develop...브랜치<br/>소유 파일만 바뀌었는가
+    D->>D: 자기 브랜치에 커밋, git push origin 브랜치
+    D->>O: 병합 요청 메시지 (브랜치, 커밋, 한 일, 시험 수)
+    O->>O: git fetch origin 브랜치<br/>git diff --stat develop...origin/브랜치<br/>소유 파일만 바뀌었는가
     alt 소유 밖 파일이 바뀜
         O-->>D: 돌려보냄 (무엇을 되돌릴지)
     else 사용자가 직접 보는 결과물
@@ -357,8 +357,9 @@ sequenceDiagram
         O->>O: 병합 되돌리기
         O-->>D: 돌려보냄 (깨진 시험)
     else 통과
+        O->>O: git push origin develop
         O-->>D: develop 갱신 알림 (세 세션 모두)
-        D->>D: git merge develop
+        D->>D: git fetch origin develop, git merge origin/develop
     end
 ```
 

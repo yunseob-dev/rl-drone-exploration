@@ -389,7 +389,7 @@ random_policy(seed) -> Policy                                # 마스크 안에�
 
 | 함수 | 경로 |
 |---|---|
-| `OUTPUT_ROOT` | 환경 변수 `DRONE_RL_OUTPUT`, 없으면 본 작업 트리의 `outputs/` |
+| `OUTPUT_ROOT` | 환경 변수 `DRONE_RL_OUTPUT`, 없으면 저장소 뿌리의 `outputs/` (git으로 추적한다, `00-rules.md`의 "산출물") |
 | `checkpoint_path(run, pct)` | `OUTPUT_ROOT/checkpoints/<run>/ckpt_p<pct 3자리>.zip` |
 | `train_log_path(run)` | `OUTPUT_ROOT/logs/<run>/train.csv` |
 | `eval_records_path(name)` | `OUTPUT_ROOT/eval/<name>/records.csv` |
@@ -465,7 +465,7 @@ sign_test_p(n_pos, n_neg) -> float      # 양쪽 꼬리 정확 이항 검정
 
 ```python
 class SmallCNN(BaseFeaturesExtractor): ...                 # map (MAP_CHANNELS, 21, 21) + vec (8,) -> 128
-train(run, *, stages=(1, 2, 3, 4), total_steps, seed=0, n_envs=8) -> None
+train(run, *, stages=(1, 2, 3, 4), total_steps, seed=0, n_envs=4) -> None
 load_policy(path) -> Policy                                # 결정적 정책. SB3 import는 이 파일 안에서만
 ```
 
@@ -478,7 +478,7 @@ load_policy(path) -> Policy                                # 결정적 정책. S
   - 창에 현재 단계의 판이 `PROMOTE_WINDOW`개 찼을 때만 승급을 판정한다. 승급하면 창을 비운다.
   - `stages`의 마지막 단계에서는 승급하지 않는다 (예: 학습 시험 `stages=(1, 2)`는 2단계에서 멈춘다).
   - 단계를 바꿀 때는 `env_method("set_stage", k, MIX_PREV)`를 부른다 (8절).
-- 초안 설정: γ = 1.0, n_steps = 1024, batch = 256, n_epochs = 10, ent_coef = 0.01, 환경 8개, CPU, `torch.set_num_threads(4)`.
+- 초안 설정: γ = 1.0, n_steps = 1024, batch = 256, n_epochs = 10, ent_coef = 0.01, 환경 4개(`DummyVecEnv`와 `SubprocVecEnv` 가운데 학습 시험에서 빠른 쪽), CPU, `torch.set_num_threads(2)`. 클라우드 세션 컨테이너는 CPU 4개다.
 
 ## 13. 화면 (`render.py`, `record.py`, `plots.py`, `viewer.py`, dev3) — 확정
 

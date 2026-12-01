@@ -1,16 +1,15 @@
 """Progress report for the orchestrator session (drone-orch). Read-only: never writes, never changes git state.
 
 Rules: docs/dev/00-rules.md, "진행률 측정".
-  code      develop has it and its test   100%
-            the session branch has both     60%
-            committed without a test        30%
-            only in the session's worktree  15%
+  code      develop has it and its test       100%
+            the session branch has both          60%   (origin/<branch> if fetched, else the local branch)
+            the branch has it without a test     30%
   measure   result files present in exp_dir(name) / expected files
   training  per stage: best return_rate in a training log / PROMOTE_RETURN_RATE (capped at 100%)
   eval      buildings per evaluation record
   scenes    gif / png / mp4 files per scene folder (scene* and graphs; dev3_check is not counted)
 
-Run from the main tree: uv run python scripts/progress.py
+Run from the repository root: git fetch origin && uv run python scripts/progress.py
 """
 from __future__ import annotations
 
@@ -82,14 +81,11 @@ def code_progress(repo: Path, item: Item) -> tuple[int, str]:
     tested = item.test is None  # scripts have no test file of their own
     if at("develop", item.path, item.marker) and (tested or at("develop", item.test)):
         return 100, "develop"
-    branch = SESSIONS[item.session]
-    if at(branch, item.path, item.marker):
-        if tested or at(branch, item.test):
-            return 60, branch
-        return 30, branch + " (시험 없음)"
-    tree = repo / ".worktrees" / item.session / item.path
-    if tree.is_file() and _has(tree.read_text(encoding="utf-8", errors="replace"), item.marker):
-        return 15, f".worktrees/{item.session}"
+    for branch in (f"origin/{SESSIONS[item.session]}", SESSIONS[item.session]):
+        if at(branch, item.path, item.marker):
+            if tested or at(branch, item.test):
+                return 60, branch
+            return 30, branch + " (시험 없음)"
     return 0, "-"
 
 

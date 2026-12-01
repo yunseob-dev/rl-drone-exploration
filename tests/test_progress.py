@@ -38,9 +38,6 @@ def test_code_progress_follows_the_rule(repo):
     sensor = progress.Item("dev1", "src/drone_rl/sensor.py", "tests/test_sensor.py")
     doors = progress.Item("dev1", "src/drone_rl/mapgen.py", "tests/test_mapgen.py", "def generate_with_doors")
     assert progress.code_progress(repo, sensor) == (0, "-")
-    (repo / ".worktrees/dev1/src/drone_rl").mkdir(parents=True)
-    (repo / ".worktrees/dev1/src/drone_rl/sensor.py").write_text("pass")
-    assert progress.code_progress(repo, sensor)[0] == 15
     _git(repo, "checkout", "-q", "-b", "feat/env-train")
     _commit(repo, {"src/drone_rl/sensor.py": "pass", "src/drone_rl/mapgen.py": "def generate():"}, "s")
     assert progress.code_progress(repo, sensor)[0] == 30

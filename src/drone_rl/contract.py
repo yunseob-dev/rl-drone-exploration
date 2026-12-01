@@ -304,8 +304,8 @@ def stage(k: int) -> dict:
     raise KeyError(f"no stage {k}")
 
 
-# --- Artifacts. outputs/ is not tracked; every session writes to the main tree's outputs/ (repo_root sees
-# through .worktrees/), or to DRONE_RL_OUTPUT when it is set.
+# --- Artifacts. outputs/ is tracked in git: every cloud session writes to its own checkout's outputs/ and commits
+# what it made (docs/dev/00-rules.md, "산출물"). repo_root sees through .worktrees/; DRONE_RL_OUTPUT overrides.
 OUTPUT_ROOT = Path(os.environ.get("DRONE_RL_OUTPUT", repo_root() / "outputs"))
 
 

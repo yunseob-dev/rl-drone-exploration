@@ -5,7 +5,7 @@
 ## 1. 규칙
 
 - 시험 파일은 `tests/test_<모듈>.py`다. 소유는 모듈과 같다.
-- 실행: 작업 폴더에서 `uv run pytest -q`. 전체가 2분 안에 끝나야 한다. 오래 걸리는 시험에는 `@pytest.mark.slow`를 붙인다. `pyproject.toml`이 기본 실행에서 뺀다 (`uv run pytest -q -m slow`로 따로 돌린다). 병합 요청 전에는 slow 시험도 한 번 돌리고 결과를 보고에 적는다.
+- 실행: 저장소 뿌리에서 `uv run pytest -q`. 전체가 2분 안에 끝나야 한다. 오래 걸리는 시험에는 `@pytest.mark.slow`를 붙인다. `pyproject.toml`이 기본 실행에서 뺀다 (`uv run pytest -q -m slow`로 따로 돌린다). 병합 요청 전에는 slow 시험도 한 번 돌리고 결과를 보고에 적는다.
 - 시험은 결정적이어야 한다. 난수는 고정 seed의 생성기로만 뽑는다.
 - 시험에서 건물이 필요하면 먼저 `contract.fixture_building()`을 쓴다. 생성기가 필요한 시험만 `building.stage_building`을 쓴다.
 - 가설 판정 seed(`HYP_SEEDS`)와 평가 seed(`EVAL_SEEDS`)의 건물을 **굴리는** 시험을 쓰지 않는다. 건물의 해시를 확인하는 것은 된다.
@@ -52,7 +52,7 @@
 | 5 | `STAGES`의 번호가 1부터 이어지고, 3단계와 4단계의 `gen`이 같다 |
 | 6 | seed 묶음이 서로 겹치지 않는다 |
 | 7 | `EpisodeRecord`가 `to_row` → `from_row`로 돌아온다 (`None`, `bool`, `actions` 포함) |
-| 8 | 경로 함수가 `OUTPUT_ROOT` 아래를 가리키고, 작업 폴더에서 불러도 본 트리를 가리킨다 |
+| 8 | 경로 함수가 `OUTPUT_ROOT` 아래를 가리킨다 (`.worktrees/` 안에서 불러도 저장소 뿌리의 `outputs/`) |
 | 9 | 약속을 따르는 가짜 환경으로 `run_episode`가 한 판을 끝까지 굴리고, `EpisodeTrace`의 길이들이 맞는다 |
 | 10 | `needs_truth`가 있는 정책에만 `begin`이 불린다 |
 | 11 | `replay`가 `run_episode`와 같은 `EpisodeTrace`를 낸다. `expect`로 준 기록과 다르면 `ValueError` |

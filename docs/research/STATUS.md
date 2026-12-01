@@ -10,9 +10,9 @@
 |---|---|---|---|---|
 | 1 | 저장소 준비 | 배관 저장소에서 건물 생성기와 3D A\* 모듈 5개 복사, 시험 1개 | ✅ | `src/drone_rl/PROVENANCE.md`, `uv run pytest -q` 1개 통과 (2026-11-30) |
 | 2 | 문서 구조 | `docs/research/`(지식 층)와 `docs/dev/`(과정 층) | ✅ | [[02.docs-structure]] |
-| 3 | 연구 정의 | 정의 문서 5개, 조사 문서 4개, 결정 문서 14개, 실험 설계 3개 | 🟡 | 초안 작성 끝, 핵심 결정 4개 확정 (2026-11-30). 숫자는 측정 전이라 초안이다 |
+| 3 | 연구 정의 | 정의 문서 5개, 조사 문서 4개, 결정 문서 15개, 실험 설계 3개 | 🟡 | 초안 작성 끝, 핵심 결정 4개 확정 (2026-11-30). 숫자는 측정 전이라 초안이다 |
 | 4 | 개발 기획 | 개발 규칙, 아키텍처, 공통 약속, 흐름, 시험 계획, 작업 계획, 세션 지시문 3개 | 🟡 | `docs/dev/` 문서 9개 작성, 독립 검토(서브에이전트 6개, 발견 39개: 심각 3 / 중요 29 / 사소 7)를 반영 (2026-11-30, `docs/dev/review/261201_dev-docs-review.md`). 사용자 확인 전이다 |
-| 5 | 공통 약속 코드 | `contract.py`, `rollout.py`, `fake_env.py`, `scripts/progress.py`, 의존성 추가, 작업 폴더 3개 | 🟡 | 코드와 시험 29개 통과 (2026-11-30). 작업 폴더 3개(0-4, `scripts/setup_worktrees.sh`)는 맥북에서 해야 해서 아직이다 |
+| 5 | 공통 약속 코드 | `contract.py`, `rollout.py`, `fake_env.py`, `scripts/progress.py`, 의존성 추가, 클라우드 개발 세션 3개 | 🟡 | 코드와 시험 29개 통과 (2026-11-30). 개발 세션 3개를 클라우드에 만드는 일(0-4)은 아직이다 |
 | 6 | 환경 구현과 착수 전 측정 | 센서, 귀환 거리, 환경, 건물 생성기, 규칙 기반 탐사, 평가 도구. 환경 속도와 넘을 여지 측정 | 🔵 | `EXP-01_env-speed-and-3d-check`, `EXP-02_baseline-headroom` (설계 초안) |
 | 7 | 학습 | 16칸 학습 시험, 32칸 본 학습 | 🔵 | — |
 | 8 | 가설 판정 | 정책 대 규칙 기반 탐사. 판정 기준은 측정 전에 고정한다 | 🔵 | `EXP-03_rl-vs-frontier` (설계 초안) |
@@ -40,12 +40,13 @@
 | 14 | `02.Decisions/` | [[05.effective-coverage-metric]] | 주 지표는 유효 탐사율 하나 | 사용자 확정 |
 | 15 | `02.Decisions/` | [[06.partial-height-3d]] | 3D는 한 층 + 높이의 일부만 막는 것 | 사용자 확정 |
 | 16 | `02.Decisions/` | [[07.dev-sessions-and-branches]] | 세션 분할과 브랜치 운영 | **조율 세션이 정함** (사용자 위임) |
-| 17 | `02.Decisions/` | [[08.outputs-not-tracked]] | `outputs/`를 git에서 뺀다 | **조율 세션이 정함** (사용자 위임) |
+| 17 | `02.Decisions/` | [[08.outputs-not-tracked]] | `outputs/`를 git에서 뺀다 | **[[15.cloud-sessions-and-tracked-outputs]]가 대체** |
 | 18 | `02.Decisions/` | [[09.tech-stack]] | 기술 스택, W&B 안 씀 | **조율 세션이 정함** (사용자 위임) |
 | 18a | `02.Decisions/` | [[10.measurement-overrides]] | 측정은 환경·정책의 인자로 반경과 높이를 바꾼다 | **조율 세션이 정함** (사용자 위임) |
 | 18b | `02.Decisions/` | [[11.pre-fixed-measurement-rules]] | 관문의 배터리, `C_BATTERY`의 식과 순서, 보류 뒤 재측정, 지지의 방향 | **조율 세션이 정함** (사용자 위임). 판정 기준 부분은 4-1에서 사용자 확인 |
 | 18c | `02.Decisions/` | [[12.furniture-door-clearance]] | 가구는 문 칸과 문 옆 칸을 지나지 않는다 | **조율 세션이 정함** (사용자 위임) |
 | 18d | `02.Decisions/` | [[13.scenes-not-measurement]] | 장면은 측정이 아니다. 평가 seed를 쓰지 않고 3D 회전은 녹화한다 | **조율 세션이 정함** (사용자 위임) |
+| 18f | `02.Decisions/` | [[15.cloud-sessions-and-tracked-outputs]] | 클라우드 세션으로 개발하고 `outputs/`를 추적한다. 07의 2번과 08을 대체 | 구현 장소는 사용자가 정함, 운영 방식은 조율 세션이 정함 |
 | 18e | `02.Decisions/` | [[14.env-speed-absolute-threshold]] | 환경 속도 기준을 배관 환경과의 비교 대신 초당 500걸음으로 | 사용자 요청으로 방향을 정하고 숫자는 조율 세션이 정함 |
 | 19 | `03.Experiments/` | `EXP-01_env-speed-and-3d-check/00_실험_설계.md` | 환경 속도, 높이의 뜻 | 판정 기준 고정 (2026-11-30, 12-01에 속도 기준을 절대값으로) |
 | 20 | `03.Experiments/` | `EXP-02_baseline-headroom/00_실험_설계.md` | 규칙 기반 탐사가 어디까지 하는가 | 설계 초안 |
@@ -110,8 +111,8 @@
 | 3 | 스캔 위치 선정을 확장으로 넣을지 | 안 넣음 / 넣음 | [[research-definition]] |
 | 4 | 표 방식 비교군(Q-Learning)을 넣을지 | 안 넣음 / 건물 하나를 외우는 비교군 | [[rl-formulation]], [[video-plan]] |
 | 5 | 관문의 기한 | — | 이 문서 |
-| 6 | 본 학습을 돌릴 기계 (맥북 / 클라우드) | `EXP-01`의 속도를 보고 | [[09.tech-stack]]을 대체하는 새 결정 문서 |
-| 7 | 조율 세션이 정한 결정 5개의 확인 | 그대로 / 고칠 점 | [[10.measurement-overrides]], [[11.pre-fixed-measurement-rules]], [[12.furniture-door-clearance]], [[13.scenes-not-measurement]], [[14.env-speed-absolute-threshold]]의 500걸음 |
+| 6 | 본 학습량 | 16칸 학습 시험의 속도를 보고 (기계는 클라우드 세션으로 정해짐, [[15.cloud-sessions-and-tracked-outputs]]) | `EXP-03` 설계 |
+| 7 | 조율 세션이 정한 결정의 확인 | 그대로 / 고칠 점 | [[10.measurement-overrides]], [[11.pre-fixed-measurement-rules]], [[12.furniture-door-clearance]], [[13.scenes-not-measurement]], [[14.env-speed-absolute-threshold]]의 500걸음, [[15.cloud-sessions-and-tracked-outputs]]의 2~5번 |
 
 2026-11-30에 사용자가 정한 것: 주제, 문서 구조, 프로젝트 명칭, 귀환 판단, 주 지표, 3D 정의.
 

@@ -2,12 +2,11 @@
 
 먼저 [`00-rules.md`](00-rules.md)를 읽는다. git 규칙, 소유권, 보고 형식이 거기 있다. 그다음 [`02-contracts.md`](02-contracts.md)를 읽는다. 여기 적힌 서명과 값은 모두 그 문서가 기준이다.
 
-- 작업 폴더: `/Users/yunseobyuk/Documents/261130-rl-drone-exploration/.worktrees/dev3`
-- 브랜치: `feat/viz`
+- 세션: 클라우드 세션 `drone-dev3`. 저장소의 `develop`에서 시작한다.
+- 브랜치: `feat/viz`. 처음에 `git checkout -b feat/viz`(있으면 `git checkout feat/viz`), 작업 단위마다 커밋하고 `git push -u origin feat/viz`.
 - 기준 문서: `docs/research/00.Background/video-plan.md`
 - 그림: [`03-flows.md`](03-flows.md)의 12
 - 시험: [`04-test-plan.md`](04-test-plan.md)의 `render`, `record`, `plots`, `viewer`
-- 참고 코드 (선택. 읽을 수 있으면 복사하지 말고 다듬어서. 없어도 이 저장소의 문서만으로 만든다): 배관 저장소 `/Users/yunseobyuk/Documents/261125-rl-pipe-routing/src/pipe_rl/`의 `render3d.py`, `record.py`, `plots.py`, `scripts/scene*.py`. 3D 화면은 배관 저장소의 작업 폴더 `/Users/yunseobyuk/Documents/261125-rl-pipe-routing/.worktrees/viewer`의 `src/pipe_rl/viewer.py`, `viewer_page.html`, `scripts/viewer.py`
 
 환경과 평가 기록이 병합되기 전에는 `contract.fixture_building()`, 손으로 만든 `EpisodeTrace`, 가짜 환경 `drone_rl.fake_env.FakeEnv`로 굴린 trace로 개발하고 시험한다.
 

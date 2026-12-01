@@ -2,12 +2,11 @@
 
 먼저 [`00-rules.md`](00-rules.md)를 읽는다. git 규칙, 소유권, 보고 형식이 거기 있다. 그다음 [`02-contracts.md`](02-contracts.md)를 읽는다. 여기 적힌 서명과 값은 모두 그 문서가 기준이다.
 
-- 작업 폴더: `/Users/yunseobyuk/Documents/261130-rl-drone-exploration/.worktrees/dev2`
-- 브랜치: `feat/baseline-eval`
+- 세션: 클라우드 세션 `drone-dev2`. 저장소의 `develop`에서 시작한다.
+- 브랜치: `feat/baseline-eval`. 처음에 `git checkout -b feat/baseline-eval`(있으면 `git checkout feat/baseline-eval`), 작업 단위마다 커밋하고 `git push -u origin feat/baseline-eval`.
 - 기준 문서: `docs/research/00.Background/rl-formulation.md`의 "기준선", `docs/research/00.Background/research-definition.md`의 "주 지표"와 "가설"
 - 그림: [`03-flows.md`](03-flows.md)의 7, 8, 9
 - 시험: [`04-test-plan.md`](04-test-plan.md)의 `frontier`, `evaluate`
-- 참고 코드 (선택. 읽을 수 있으면 복사하지 말고 다듬어서. 없어도 이 저장소의 문서만으로 만든다): 배관 저장소 `/Users/yunseobyuk/Documents/261125-rl-pipe-routing/src/pipe_rl/evaluate.py`(지정 문자열 해석, 기록 저장, 요약, 짝 비교)
 
 환경(dev1)이 병합되기 전에는 손으로 만든 `ExploreState`와 가짜 환경 `drone_rl.fake_env.FakeEnv`로 개발하고 시험한다.
 

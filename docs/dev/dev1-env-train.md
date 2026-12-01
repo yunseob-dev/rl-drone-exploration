@@ -2,12 +2,11 @@
 
 먼저 [`00-rules.md`](00-rules.md)를 읽는다. git 규칙, 소유권, 보고 형식이 거기 있다. 그다음 [`02-contracts.md`](02-contracts.md)를 읽는다. 여기 적힌 서명과 값은 모두 그 문서가 기준이다.
 
-- 작업 폴더: `/Users/yunseobyuk/Documents/261130-rl-drone-exploration/.worktrees/dev1`
-- 브랜치: `feat/env-train`
+- 세션: 클라우드 세션 `drone-dev1`. 저장소의 `develop`에서 시작한다.
+- 브랜치: `feat/env-train`. 처음에 `git checkout -b feat/env-train`(있으면 `git checkout feat/env-train`), 작업 단위마다 커밋하고 `git push -u origin feat/env-train`.
 - 기준 문서: `docs/research/00.Background/problem-scope.md`, `docs/research/00.Background/rl-formulation.md`
 - 그림: [`03-flows.md`](03-flows.md)의 2~6, 10, 11
 - 시험: [`04-test-plan.md`](04-test-plan.md)의 `mapgen` 문 위치, `building`, `sensor`, `homing`, `env`, `ppo`
-- 참고 코드 (선택. 읽을 수 있으면 복사하지 말고 다듬어서. 없어도 이 저장소의 문서만으로 만든다): 배관 저장소 `/Users/yunseobyuk/Documents/261125-rl-pipe-routing/src/pipe_rl/`의 `env3d.py`(마스킹, 조각 자르기), `ppo.py`(`SmallCNN`, 커리큘럼 콜백, 학습 기록)
 
 **다른 두 세션이 환경을 기다린다.** 아래 순서를 지키고, 단계마다 병합 요청을 보낸다.
 

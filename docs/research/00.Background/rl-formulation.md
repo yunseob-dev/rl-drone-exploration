@@ -133,7 +133,7 @@
   - Conv 3×3 (18 → 32) → Conv 3×3 (32 → 64) → Flatten → 벡터와 이어 붙임 → FC 128
   - `normalize_images=False`
 - actor와 critic이 특징을 공유한다.
-- PPO 설정은 배관 프로젝트 값에서 시작한다: 환경 8개, batch 256, n_epochs 10, ent_coef 0.01, CPU.
+- PPO 설정은 배관 프로젝트 값에서 시작한다: batch 256, n_epochs 10, ent_coef 0.01, CPU. 환경은 4개다 (클라우드 세션 컨테이너가 CPU 4개라서. 배관 프로젝트는 8개).
 - n_steps는 256에서 늘린다(초안 1024). 한 판이 256걸음보다 길면 한 번의 수집에 판 하나가 다 들어가지 않는다.
 - 학습량은 환경 속도를 잰 뒤 정한다 (`EXP-01`).
 
