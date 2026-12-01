@@ -16,26 +16,26 @@
   "results": [
     {
       "policy": "random",
-      "steps": 228,
-      "coverage": 0.14723805779437782,
+      "steps": 284,
+      "coverage": 0.147827796343621,
       "success": true
     },
     {
       "policy": "nearest",
-      "steps": 228,
-      "coverage": 0.41556909770001965,
+      "steps": 284,
+      "coverage": 0.4428936504816198,
       "success": true
     },
     {
       "policy": "gain",
-      "steps": 228,
-      "coverage": 0.7985059956752506,
+      "steps": 284,
+      "coverage": 0.9378808728130529,
       "success": true
     },
     {
       "policy": "gainlos",
-      "steps": 228,
-      "coverage": 0.9416158836249263,
+      "steps": 284,
+      "coverage": 0.9685472773736976,
       "success": true
     }
   ]

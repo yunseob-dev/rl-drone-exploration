@@ -9,7 +9,7 @@
   "n_total": 1,
   "fake": true,
   "viewer_command": "uv run python scripts/viewer.py --policy nearest --building stage4:100 --battery L0.5",
-  "steps": 228,
-  "coverage": 0.41556909770001965,
+  "steps": 284,
+  "coverage": 0.4428936504816198,
   "success": true
 }

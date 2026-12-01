@@ -9,6 +9,7 @@
       "L0.5",
       "L1.0"
     ],
+    "shield": "FAKE:gainlos",
     "run": null,
     "exp02_levels": "L0.25,L0.5,L1.0"
   },
@@ -17,13 +18,13 @@
   "fake": true,
   "verdict": {
     "n": 4,
-    "mean_policy": 0.6813558753594828,
-    "mean_rule": 0.47850705244544967,
-    "mean_diff": 0.2028488229140331,
-    "n_pos": 3,
-    "n_neg": 1,
+    "mean_policy": 0.8669724815480413,
+    "mean_rule": 0.5372344258113514,
+    "mean_diff": 0.32973805573669,
+    "n_pos": 4,
+    "n_neg": 0,
     "n_tie": 0,
-    "p": 0.625,
+    "p": 0.125,
     "verdict": "deferred"
   }
 }

@@ -5,8 +5,8 @@
     "rule": "nearest",
     "building": "stage4:101",
     "battery": "L0.5",
-    "diff": 0.379343444039163,
-    "median": 0.22573667670236097
+    "diff": 0.37012862353618736,
+    "median": 0.3661443721910544
   },
   "n_match": 2,
   "n_total": 4,

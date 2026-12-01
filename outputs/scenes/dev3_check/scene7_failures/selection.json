@@ -6,17 +6,17 @@
     "episodes": [
       {
         "building": "stage4:101",
-        "steps": 230,
-        "coverage": 0.12689575734306008,
-        "returning_at_end": true,
-        "neg_margin_step": 222
+        "steps": 288,
+        "coverage": 0.13035131503167594,
+        "returning_at_end": false,
+        "neg_margin_step": 284
       },
       {
         "building": "stage4:102",
-        "steps": 233,
-        "coverage": 0.21749136939010358,
-        "returning_at_end": false,
-        "neg_margin_step": 224
+        "steps": 291,
+        "coverage": 0.21825853471423093,
+        "returning_at_end": true,
+        "neg_margin_step": 274
       }
     ]
   },

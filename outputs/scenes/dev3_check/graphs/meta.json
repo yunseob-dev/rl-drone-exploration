@@ -1,7 +1,7 @@
 {
-  "commit": "b85f22fec7224e34d57acec17d3a05317ecb032b",
+  "commit": "62e020c8cab5f6146f5a7bced0081d1aa733e92e",
   "branch": "feat/viz",
-  "dirty": false,
+  "dirty": true,
   "command": "scripts/scene_graphs.py --fake --levels L0.25,L0.5,L1.0 --exp02-levels L0.25,L0.5,L1.0",
   "python": "3.12.3",
   "versions": {
@@ -13,7 +13,7 @@
     "platform": "Linux-6.18.44-fc-v880-x86_64-with-glibc2.39",
     "cpus": 4
   },
-  "time_utc": "2026-12-01T01:14:50+00:00",
+  "time_utc": "2026-12-01T01:27:15+00:00",
   "fake": true,
   "scene": "graphs",
   "made": [

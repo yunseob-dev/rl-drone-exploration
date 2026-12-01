@@ -15,24 +15,24 @@
         "stage": 2,
         "building": "stage2:100",
         "battery": "L1",
-        "steps": 116,
-        "coverage": 0.9579545454545455,
+        "steps": 140,
+        "coverage": 1.0,
         "success": true
       },
       {
         "stage": 3,
         "building": "stage3:100",
         "battery": "L1.25",
-        "steps": 564,
-        "coverage": 0.8472577157460193,
+        "steps": 700,
+        "coverage": 0.9968547277373697,
         "success": true
       },
       {
         "stage": 4,
         "building": "stage4:100",
         "battery": "L0.625",
-        "steps": 284,
-        "coverage": 0.4428936504816198,
+        "steps": 354,
+        "coverage": 0.5325339099665815,
         "success": true
       }
     ]
