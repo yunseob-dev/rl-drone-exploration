@@ -272,7 +272,7 @@ building.stage_building(k, seed) -> Building
 ```python
 class DroneExploreEnv(gymnasium.Env):
     def __init__(self, sampler=None, *, shield: bool = False, sensor_radius: int | None = None,
-                 height_max: int | None = None): ...
+                 height_max: int | None = None, landing_bonus: float = 0.0, outage_keep: float = 0.0): ...
     def reset(self, *, seed=None, options=None) -> tuple[dict, dict]: ...
     def step(self, action: int) -> tuple[dict, float, bool, bool, dict]: ...
     def action_masks(self) -> np.ndarray: ...     # (N_ACTIONS,) bool
@@ -281,6 +281,7 @@ class DroneExploreEnv(gymnasium.Env):
 ```
 
 - `sensor_radius`, `height_max`: `None`이면 `SENSOR_RADIUS`, `HEIGHT_MAX`. **측정(`EXP-01`, `EXP-02`)에서만 준다** ([[10.measurement-overrides]]). `height_max`는 관측의 층 수(`3 × height_max` 채널)와 vec[1], vec[6]의 분모를 정한다. 건물 높이가 `height_max`보다 크면 `reset`이 `ValueError`를 낸다.
+- `landing_bonus`, `outage_keep`: **학습용 보상 변형** (결정 22). 착륙 보상 = `R_REVEAL × coverage0 + landing_bonus`, 소진 걸음 보상 = `r − (1 − outage_keep) × 누적`. 기본값이면 아래 step 순서의 정의와 비트 단위로 같다. **관문과 판정의 측정은 늘 기본값으로 한다.**
 - `set_stage`는 커리큘럼 콜백이 `VecEnv.env_method("set_stage", k, MIX_PREV)`로 부른다. 1단계에서는 섞지 않는다.
 
 ### reset
@@ -472,12 +473,14 @@ sign_test_p(n_pos, n_neg) -> float      # 양쪽 꼬리 정확 이항 검정
 
 ```python
 class SmallCNN(BaseFeaturesExtractor): ...                 # map (MAP_CHANNELS, 21, 21) + vec (8,) -> 128
-train(run, *, stages=(1, 2, 3, 4), total_steps, seed=0, n_envs=4, vec_env="dummy", on_checkpoint=None, resume=False, meta_extra=None, **model_overrides) -> None
+train(run, *, stages=(1, 2, 3, 4), total_steps, seed=0, n_envs=4, vec_env="dummy", on_checkpoint=None, resume=False, meta_extra=None,
+      landing_bonus=0.0, outage_keep=0.0, init_from=None, **model_overrides) -> None
 load_policy(path) -> Policy                                # 결정적 정책. SB3 import는 이 파일 안에서만
 ```
 
 - `load_policy`가 돌려주는 정책은 `policy(obs, mask, state)`에서 **넘겨받은 `mask`를** `model.predict(obs, action_masks=mask, deterministic=True)`에 넘긴다. 마스크를 무시하면 `ppo+shield`에서 막힌 행동이 나와 환경이 `ValueError`를 낸다.
 
+- `init_from="<run>:<pct>"`면 그 체크포인트 모델과 `ckpt_p<pct>.json`의 단계·승급 창에서 시작하고, 새 run의 step은 0부터 센다 (0% 체크포인트 = 불러온 모델). `landing_bonus`, `outage_keep`은 학습 환경에 넘긴다. 셋 다 `meta.json`에 기록한다. `load_policy`는 torch 스레드를 1개로 둔다.
 - `resume=True`면 마지막 체크포인트(모델과 그 옆의 `ckpt_p<pct>.json`: step, 단계, 승급 창, 판 수, 걸린 시간)에서 이어 돌린다. 그 뒤에 쓴 `train.csv` 줄은 지우고 `meta_resume_p<pct>.json`을 남긴다. 환경은 `seed + step`으로 다시 seed한다 (재현되지만 끊김 없이 돈 학습과 같지는 않다). 학습 처리량은 컨테이너 CPU 4개에서 약 310~420 step/초였고 `DummyVecEnv`가 `SubprocVecEnv`보다 빨랐다 (dev1 측정, 2026-12-01).
 - `vec_env`는 `"dummy"` | `"subproc"`, `on_checkpoint(run, pct, path)`는 체크포인트를 남길 때마다 불린다 (`scripts/train_ppo.py --git-push`가 커밋·push에 쓴다), `model_overrides`는 PPO 설정(`n_steps`, `ent_coef` 등)을 바꾼다. `meta_extra`는 `meta.json`에 더할 항목이다 (탐색 run `ppo_probe_*`가 바꾼 것을 `probe`에 적는다, `scripts/probe_train.py`).
 - 체크포인트를 `CHECKPOINT_PCTS`마다 `checkpoint_path(run, pct)`에 남긴다. 0%는 학습 전의 모델이다. 남길 때마다 커밋하고 push한다 (학습 스크립트가 하거나, 세션이 한다).
