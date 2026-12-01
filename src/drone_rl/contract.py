@@ -44,10 +44,10 @@ N_ACTIONS = 7
 
 # --- Space. DRAFT values are settled by EXP-01 / EXP-02.
 SIZE_MAX = 32  # DRAFT: side of the largest building, used for normalisation
-HEIGHT_MAX = 6  # DRAFT (EXP-01 picks 6 or 8): tallest building; sets the number of observation levels
+HEIGHT_MAX = 6  # FIXED after EXP-01 (decision 17): tallest building; sets the number of observation levels
 SENSOR_RADIUS = 6  # DRAFT (EXP-02): Euclidean, in cells
-LINTEL_DEPTH = 2  # DRAFT (EXP-01): levels blocked above a door, counted from the ceiling (0 = no lintel)
-BEAM_DEPTH = 2  # DRAFT (EXP-01): beams block the top BEAM_DEPTH levels; shelves block the levels below them
+LINTEL_DEPTH = 2  # FIXED after EXP-01: levels blocked above a door, counted from the ceiling (0 = no lintel)
+BEAM_DEPTH = 2  # FIXED after EXP-01: beams block the top BEAM_DEPTH levels; shelves block the levels below them
 
 # --- Observation. VIEW, VEC_DIM and HEIGHT_MAX fix the shapes; never changed once main training starts.
 VIEW = 21
@@ -56,7 +56,7 @@ MAP_CHANNELS = 3 * HEIGHT_MAX  # channel = 3 * z + c, with c: 0 free, 1 blocked,
 BATTERY_NORM = 256.0  # DRAFT (after EXP-02): divides battery and return distance in the vector
 
 # --- Battery and reward.
-C_BATTERY = 0.5  # PLACEHOLDER (EXP-02 measures it): reference battery = C_BATTERY * floor_cells
+C_BATTERY = 0.6247  # FIXED by EXP-02 (median of 200 pre buildings, stage4): reference battery = C_BATTERY * floor_cells
 R_REVEAL = 10.0  # DRAFT: an episode's reward sums to R_REVEAL * effective coverage
 
 # --- Curriculum.
@@ -288,7 +288,7 @@ def battery_for(building: Building, level: float) -> int:
 
 
 # --- Curriculum stages. Numbers and names are fixed; a new stage is appended as 5. `gen` goes to
-# building.generate (floor-plan arguments of the pipe project's stages 1-3 plus furniture_density, DRAFT).
+# building.generate (floor-plan arguments of the pipe project's stages 1-3 plus furniture_density, FIXED after EXP-01).
 # `levels` is the (low, high) interval the battery level is drawn from uniformly.
 _ROOMS32 = {"doors_per_wall": 2, "min_room": 9, "obstacle_density": 0.02, "furniture_density": 0.12}
 STAGES: list[dict] = [

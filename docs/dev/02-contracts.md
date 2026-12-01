@@ -30,13 +30,13 @@
 | `VIEW` | 21 | 확정 | 지도 조각의 수평 크기. 드론이 가운데(10, 10) |
 | `VEC_DIM` | 8 | 확정 | 벡터 관측의 길이 |
 | `SIZE_MAX` | 32 | 초안 | 가장 큰 건물의 한 변. 정규화에 쓴다 |
-| `HEIGHT_MAX` | 6 | 초안 (`EXP-01`에서 6 또는 8로 확정) | 가장 높은 건물의 높이. 관측의 층 수를 정한다 |
+| `HEIGHT_MAX` | 6 | **확정** (`EXP-01`, [[17.keep-3d-definition-after-exp01]]) | 가장 높은 건물의 높이. 관측의 층 수를 정한다 |
 | `MAP_CHANNELS` | `3 × HEIGHT_MAX` | — | 지도 조각의 채널 수 |
 | `SENSOR_RADIUS` | 6 | 초안 (`EXP-02`에서 확정) | 센서 반경 (유클리드, 칸) |
-| `LINTEL_DEPTH` | 2 | 초안 (`EXP-01`에서 확정) | 문 위 벽이 천장에서 내려오는 칸 수. 0이면 문 위 벽이 없다 |
-| `BEAM_DEPTH` | 2 | 초안 (`EXP-01`에서 확정) | 보가 천장에서 내려오는 칸 수. 선반은 그 아래 층을 막는다 (6절) |
+| `LINTEL_DEPTH` | 2 | **확정** (`EXP-01`) | 문 위 벽이 천장에서 내려오는 칸 수. 0이면 문 위 벽이 없다 |
+| `BEAM_DEPTH` | 2 | **확정** (`EXP-01`) | 보가 천장에서 내려오는 칸 수. 선반은 그 아래 층을 막는다 (6절) |
 | `BATTERY_NORM` | 256.0 | 초안 (`EXP-02` 뒤 확정) | 배터리와 귀환 거리를 나누는 값 |
-| `C_BATTERY` | 0.5 | **임시값** (`EXP-02`에서 잰다) | 기준 배터리 = `C_BATTERY` × 갈 수 있는 바닥 칸 수 |
+| `C_BATTERY` | 0.6247 | **확정** (`EXP-02` 2-4a, 2026-12-01: `stage4` `pre` 200개의 중앙값, 사분위 0.568~0.682) | 기준 배터리 = `C_BATTERY` × 갈 수 있는 바닥 칸 수 |
 | `R_REVEAL` | 10.0 | 초안 | 탐사 보상의 크기. 한 판의 합이 `R_REVEAL` × 탐사율 |
 | `PROMOTE_RETURN_RATE` | 0.8 | 초안 | 승급에 필요한 최근 100판 귀환 성공률 |
 | `PROMOTE_COVERAGE` | `{1: 0.3, 2: 0.3, 3: 0.3}` | **임시값** (`EXP-02` 뒤 채운다) | 승급에 필요한 최근 100판 유효 탐사율 평균. 단계별. 값 = 그 단계 학습 배터리 구간에서 잰 `nearest` 유효 탐사율 평균 × 0.7 (`EXP-02`, `problem-scope`의 "커리큘럼") |
@@ -211,7 +211,7 @@ class EpisodeRecord:      # 평가 기록 CSV의 한 줄
 - 이 규칙에서 **보이는 빈칸은 반드시 드론 칸과 실제 지도의 빈칸을 거쳐 6방향으로 이어져 있다.** 그래서 드러난 빈칸은 모두 갈 수 있는 빈칸이고, 탐사율이 1을 넘지 않는다. 시험으로 확인한다 (`04-test-plan.md`). 본 칸만 거쳐서 이어지는 것은 아니다 (4절의 −1 덩어리).
 - 인접한 6칸은 늘 보인다. 그래서 이동 마스크는 드론이 본 지도만으로 계산한 것과 같다.
 
-## 6. 건물 생성기 (`building.py`, `mapgen.py`, dev1) — 순서는 확정, 숫자는 초안
+## 6. 건물 생성기 (`building.py`, `mapgen.py`, dev1) — 확정 (`EXP-01` 뒤, 2026-12-01)
 
 ```python
 mapgen.generate_with_doors(size, seed, **plan_args) -> tuple[Instance, np.ndarray]   # (평면, 문 칸 (H, W) bool)
@@ -248,7 +248,7 @@ building.stage_building(k, seed) -> Building
 - 3·4단계의 seed s 건물은 같은 건물이다 (7절).
 - **`EXP-01`에서 인자를 확정한 뒤에는 생성기를 고치지 않는다.** 평가 건물의 해시를 시험으로 고정한다.
 
-## 7. 단계 (`contract.STAGES`) — 이름과 번호는 확정, 숫자는 초안
+## 7. 단계 (`contract.STAGES`) — 이름, 번호, 건물 인자는 확정. 배터리 구간(`levels`)은 초안
 
 원소는 `{"stage", "name", "size", "height", "gen", "levels"}`다. `levels`는 배터리 수준을 뽑는 구간 `(낮은 값, 높은 값)`이다.
 
@@ -452,6 +452,7 @@ sign_test_p(n_pos, n_neg) -> float      # 양쪽 꼬리 정확 이항 검정
 
 - `evaluate`: `buildings(family, seedset)`의 건물마다, `reps`번씩 굴려 판마다 한 줄을 낸다. 굴린 기록을 `save_records(records, name)`로 저장하고 돌려준다. `name=None`이면 `record_name(...)`으로 짓는다. `sensor_radius`는 환경과 정책에 함께 넘긴다 (측정 전용).
 - 환경은 `DroneExploreEnv(shield=(정책이 ppo+shield인가), sensor_radius=...)` 하나를 만들어 판마다 `reset(options=...)`으로 쓴다.
+- `run_batch(policy_spec, family, seedset, battery_spec, *, reps=1, sensor_radius=None, workers=1) -> list[EpisodeRecord]`: 건물 단위로 프로세스 `workers`개에 나눠 굴리고 `(seed, rep)` 순서로 모은다. `workers`가 달라도 기록은 `decide_ms` 말고 같다. `save_batch(records, name, **meta)`는 기록과 `meta.json`을 쓴다. `evaluate`는 이 둘로 만든다.
 - **정책을 만드는 때**: `random`은 판마다 `make_policy(spec, seed=building.seed * 1000 + rep)`로 새로 만든다. 나머지(결정적 규칙, `ppo`)는 `evaluate` 호출마다 한 번 만든다. 정책은 판 사이에 상태를 들고 가지 않으므로 결과는 같다.
 - `reps`: 같은 건물을 굴리는 횟수. 결정적 방법은 1이다. `random`만 여러 번 굴린다 (`EXP-02`는 5).
 - `summarize`의 키는 `contract.SUMMARY_KEYS`다: 판 수, 돌아온 판 수, 귀환 성공률과 95% 신뢰구간(Wilson), 유효 탐사율 평균, 탐사율 평균, 돌아온 판만의 탐사율 평균, 걸음 수의 중앙값(모든 판), 남은 배터리의 중앙값(돌아온 판만), 실패 내역(`returning_at_end`가 `True`인 판 = 돌아오다 모자람, `False` = 탐사하다 끊김). 돌아온 판이 없으면 돌아온 판만의 값은 `None`이다.
@@ -470,12 +471,13 @@ sign_test_p(n_pos, n_neg) -> float      # 양쪽 꼬리 정확 이항 검정
 
 ```python
 class SmallCNN(BaseFeaturesExtractor): ...                 # map (MAP_CHANNELS, 21, 21) + vec (8,) -> 128
-train(run, *, stages=(1, 2, 3, 4), total_steps, seed=0, n_envs=4) -> None
+train(run, *, stages=(1, 2, 3, 4), total_steps, seed=0, n_envs=4, vec_env="dummy", on_checkpoint=None, **model_overrides) -> None
 load_policy(path) -> Policy                                # 결정적 정책. SB3 import는 이 파일 안에서만
 ```
 
 - `load_policy`가 돌려주는 정책은 `policy(obs, mask, state)`에서 **넘겨받은 `mask`를** `model.predict(obs, action_masks=mask, deterministic=True)`에 넘긴다. 마스크를 무시하면 `ppo+shield`에서 막힌 행동이 나와 환경이 `ValueError`를 낸다.
 
+- `vec_env`는 `"dummy"` | `"subproc"`, `on_checkpoint(run, pct, path)`는 체크포인트를 남길 때마다 불린다 (`scripts/train_ppo.py --git-push`가 커밋·push에 쓴다), `model_overrides`는 시험용 PPO 설정(`n_steps` 등)이다.
 - 체크포인트를 `CHECKPOINT_PCTS`마다 `checkpoint_path(run, pct)`에 남긴다. 0%는 학습 전의 모델이다. 남길 때마다 커밋하고 push한다 (학습 스크립트가 하거나, 세션이 한다).
 - 학습을 시작할 때 `write_run_meta(train_log_path(run).parent, run=…, stages=…, total_steps=…, seed=…, n_envs=…)`를 쓴다. 같은 커밋, 같은 seed면 같은 학습이 되도록 SB3의 `seed`와 환경의 `reset(seed=…)`을 모두 이 seed에서 만든다 (CPU 학습에서도 스레드 수에 따라 조금 달라질 수 있다는 점을 보고에 적는다).
 - 학습 기록을 `train_log_path(run)`에 `TRAIN_LOG_COLUMNS` 열로 남긴다.
@@ -501,7 +503,7 @@ plots.paired_bars(verdict) -> Figure                 # paired_verdict의 결과 
 plots.training_curve(run) -> Figure
 plots.margin_hist(records_by_label) -> Figure        # dict[str, list[EpisodeRecord]]
 plots.height_hist(traces_by_label) -> Figure         # dict[str, list[EpisodeTrace]]
-viewer.build_payload(trace) -> dict              # 3D 화면이 읽는 JSON
+viewer.build_payload(trace, *, title=None) -> dict   # 3D 화면이 읽는 JSON
 ```
 
 - 입력은 `EpisodeTrace`다. 평가 기록에서 장면을 만들 때는 장면 스크립트가 `rollout.replay(env, building, rec.battery0, rec.actions, expect=rec)`로 판을 다시 굴려 `EpisodeTrace`를 얻는다.

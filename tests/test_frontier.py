@@ -233,7 +233,7 @@ def test_gain_scores_count_unknown_cells_in_the_ball_by_hand():
     known = rng.choice([c.K_UNKNOWN, c.K_FREE, c.K_BLOCKED], size=(4, 6, 6)).astype(np.uint8)
     cells = np.array([[0, 0, 0], [2, 3, 3], [3, 5, 1]])
     for r in (1, 2, 3):
-        got = f.gain_scores(known, cells, f.ball_offsets(r))
+        got = f.gain_scores(known, cells, r)
         for cell, g in zip(cells, got):
             want = sum(
                 1 for z, y, x in itertools.product(range(4), range(6), range(6))
@@ -302,7 +302,7 @@ def test_los_gain_equals_gain_without_blocked_cells():
     cells = np.argwhere(known == c.K_FREE)
     for r in (1, 3, 6):
         assert (f.los_gain_scores(known, cells, sensor.ray_table(r))
-                == f.gain_scores(known, cells, f.ball_offsets(r))).all()
+                == f.gain_scores(known, cells, r)).all()
 
 
 def test_gainlos_prefers_the_frontier_that_is_not_behind_a_wall():
@@ -319,7 +319,7 @@ def test_gainlos_prefers_the_frontier_that_is_not_behind_a_wall():
     known[0, 3, 5] = U  # right: an opening under x = 5 onto the unknown bottom rows
     s = state(known, (0, 2, 3), battery=50)
     mask = np.ones(c.N_ACTIONS, bool)
-    g = f.gain_scores(known, np.array([[0, 2, 1], [0, 2, 5]]), f.ball_offsets(6))
+    g = f.gain_scores(known, np.array([[0, 2, 1], [0, 2, 5]]), 6)
     gl = f.los_gain_scores(known, np.array([[0, 2, 1], [0, 2, 5]]), sensor.ray_table(6))
     assert (gl < g).all()  # walls hide unknown cells from gainlos only
     assert gl[1] > gl[0]
@@ -363,10 +363,40 @@ def test_oracle_is_not_worse_than_nearest_on_small_buildings():
 
 
 def test_sensor_radius_reaches_the_policies():
-    assert policy("gain", sensor_radius=3).offsets.shape[0] == len(f.ball_offsets(3))
+    assert policy("gain", sensor_radius=3).radius == 3
     assert policy("gainlos", sensor_radius=4).table.radius == 4
     assert policy("oracle", sensor_radius=5).table.radius == 5
     assert policy("gainlos").table.radius == c.SENSOR_RADIUS
+
+
+# --- 10. P and T from distances(), not bfs_distances3
+
+def test_distances_equal_bfs_distances3():
+    rng = np.random.default_rng(5)
+    grids = [rng.choice([c.FREE, c.WALL], size=shape, p=[0.7, 0.3]).astype(np.uint8)
+             for shape in ((1, 1, 1), (1, 5, 5), (3, 8, 8), (6, 12, 12))] + [b.grid for b in BUILDINGS]
+    for grid in grids:
+        for src in [tuple(int(v) for v in rng.integers(0, grid.shape)) for _ in range(6)]:
+            want = c.bfs_distances3(grid, src)
+            assert (f.distances(grid, src) == want).all()
+            stop = tuple(int(v) for v in rng.integers(0, grid.shape))
+            got = f.distances(grid, src, stop=stop)
+            if want[stop] >= 0:  # everything up to stop's distance is final
+                near = (want >= 0) & (want <= want[stop])
+                assert (got[near] == want[near]).all()
+                assert (got[got >= 0] == want[got >= 0]).all()
+            else:
+                assert (got == want).all()
+
+
+def test_policies_match_a_bfs_distances3_reference(monkeypatch):
+    b = TWO_ROOMS
+    for method in ("nearest", "gain", "gainlos", "oracle"):
+        fast = roll(method, b, c.battery_for(b, 1.0))
+        monkeypatch.setattr(f, "distances", lambda grid, src, stop=None: c.bfs_distances3(grid, src))
+        slow = roll(method, b, c.battery_for(b, 1.0))
+        monkeypatch.undo()
+        assert fast.actions == slow.actions, method
 
 
 def test_unknown_method_raises():
