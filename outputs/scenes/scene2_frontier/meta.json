@@ -1,5 +1,5 @@
 {
-  "commit": "5eea230e9e7256a961ca07f7701b073d994fc976",
+  "commit": "cf9cac480b67ac1bed8abc917ddbfe72a86b79c6",
   "branch": "feat/viz",
   "dirty": false,
   "command": "scripts/scene2_frontier.py",
@@ -12,10 +12,10 @@
     "platform": "Linux-6.18.44-fc-v1045-x86_64-with-glibc2.39",
     "cpus": 4
   },
-  "time_utc": "2026-12-01T03:04:18+00:00",
+  "time_utc": "2026-12-01T03:16:54+00:00",
   "fake": false,
   "scene": "scene2_frontier",
   "policy": "nearest",
   "building": "stage4:2000000",
-  "battery": "L0.125"
+  "battery": "L0.25"
 }
