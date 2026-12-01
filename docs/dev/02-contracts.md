@@ -30,11 +30,11 @@
 | `VIEW` | 21 | 확정 | 지도 조각의 수평 크기. 드론이 가운데(10, 10) |
 | `VEC_DIM` | 8 | 확정 | 벡터 관측의 길이 |
 | `SIZE_MAX` | 32 | 초안 | 가장 큰 건물의 한 변. 정규화에 쓴다 |
-| `HEIGHT_MAX` | 6 | 초안 (`EXP-01`에서 6 또는 8로 확정) | 가장 높은 건물의 높이. 관측의 층 수를 정한다 |
+| `HEIGHT_MAX` | 6 | **확정** (`EXP-01`, [[17.keep-3d-definition-after-exp01]]) | 가장 높은 건물의 높이. 관측의 층 수를 정한다 |
 | `MAP_CHANNELS` | `3 × HEIGHT_MAX` | — | 지도 조각의 채널 수 |
 | `SENSOR_RADIUS` | 6 | 초안 (`EXP-02`에서 확정) | 센서 반경 (유클리드, 칸) |
-| `LINTEL_DEPTH` | 2 | 초안 (`EXP-01`에서 확정) | 문 위 벽이 천장에서 내려오는 칸 수. 0이면 문 위 벽이 없다 |
-| `BEAM_DEPTH` | 2 | 초안 (`EXP-01`에서 확정) | 보가 천장에서 내려오는 칸 수. 선반은 그 아래 층을 막는다 (6절) |
+| `LINTEL_DEPTH` | 2 | **확정** (`EXP-01`) | 문 위 벽이 천장에서 내려오는 칸 수. 0이면 문 위 벽이 없다 |
+| `BEAM_DEPTH` | 2 | **확정** (`EXP-01`) | 보가 천장에서 내려오는 칸 수. 선반은 그 아래 층을 막는다 (6절) |
 | `BATTERY_NORM` | 256.0 | 초안 (`EXP-02` 뒤 확정) | 배터리와 귀환 거리를 나누는 값 |
 | `C_BATTERY` | 0.5 | **임시값** (`EXP-02`에서 잰다) | 기준 배터리 = `C_BATTERY` × 갈 수 있는 바닥 칸 수 |
 | `R_REVEAL` | 10.0 | 초안 | 탐사 보상의 크기. 한 판의 합이 `R_REVEAL` × 탐사율 |
@@ -211,7 +211,7 @@ class EpisodeRecord:      # 평가 기록 CSV의 한 줄
 - 이 규칙에서 **보이는 빈칸은 반드시 드론 칸과 실제 지도의 빈칸을 거쳐 6방향으로 이어져 있다.** 그래서 드러난 빈칸은 모두 갈 수 있는 빈칸이고, 탐사율이 1을 넘지 않는다. 시험으로 확인한다 (`04-test-plan.md`). 본 칸만 거쳐서 이어지는 것은 아니다 (4절의 −1 덩어리).
 - 인접한 6칸은 늘 보인다. 그래서 이동 마스크는 드론이 본 지도만으로 계산한 것과 같다.
 
-## 6. 건물 생성기 (`building.py`, `mapgen.py`, dev1) — 순서는 확정, 숫자는 초안
+## 6. 건물 생성기 (`building.py`, `mapgen.py`, dev1) — 확정 (`EXP-01` 뒤, 2026-12-01)
 
 ```python
 mapgen.generate_with_doors(size, seed, **plan_args) -> tuple[Instance, np.ndarray]   # (평면, 문 칸 (H, W) bool)
@@ -248,7 +248,7 @@ building.stage_building(k, seed) -> Building
 - 3·4단계의 seed s 건물은 같은 건물이다 (7절).
 - **`EXP-01`에서 인자를 확정한 뒤에는 생성기를 고치지 않는다.** 평가 건물의 해시를 시험으로 고정한다.
 
-## 7. 단계 (`contract.STAGES`) — 이름과 번호는 확정, 숫자는 초안
+## 7. 단계 (`contract.STAGES`) — 이름, 번호, 건물 인자는 확정. 배터리 구간(`levels`)은 초안
 
 원소는 `{"stage", "name", "size", "height", "gen", "levels"}`다. `levels`는 배터리 수준을 뽑는 구간 `(낮은 값, 높은 값)`이다.
 
@@ -502,7 +502,7 @@ plots.paired_bars(verdict) -> Figure                 # paired_verdict의 결과 
 plots.training_curve(run) -> Figure
 plots.margin_hist(records_by_label) -> Figure        # dict[str, list[EpisodeRecord]]
 plots.height_hist(traces_by_label) -> Figure         # dict[str, list[EpisodeTrace]]
-viewer.build_payload(trace) -> dict              # 3D 화면이 읽는 JSON
+viewer.build_payload(trace, *, title=None) -> dict   # 3D 화면이 읽는 JSON
 ```
 
 - 입력은 `EpisodeTrace`다. 평가 기록에서 장면을 만들 때는 장면 스크립트가 `rollout.replay(env, building, rec.battery0, rec.actions, expect=rec)`로 판을 다시 굴려 `EpisodeTrace`를 얻는다.
