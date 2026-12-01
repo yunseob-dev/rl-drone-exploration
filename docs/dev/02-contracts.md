@@ -604,22 +604,24 @@ class MapSelectPolicy:                       # contract.Policy. __init__(model, 
 ## 13. 화면 (`render.py`, `record.py`, `plots.py`, `viewer.py`, dev3) — 확정
 
 ```python
-render.draw_top(building, known, cells, *, battery, battery0, cell_px=16) -> np.ndarray     # (h, w, 3) uint8
+render.draw_top(building, known, cells, *, battery, battery0, cell_px=16, marks=None) -> np.ndarray     # (h, w, 3) uint8
 render.draw_layers(building, known, cells, *, cell_px=8) -> np.ndarray
 render.caption(frame, lines) -> np.ndarray       # 프레임 아래에 글자 줄을 붙인다
 record.known_at(trace, t) -> np.ndarray          # t걸음까지 드러난 지도. reveal_step에서 만든다
-record.trace_frames(trace, *, view="top", title=None) -> list[np.ndarray]     # view: "top" | "layers"
-record.side_by_side(traces, labels, *, title=None) -> list[np.ndarray]
+record.trace_frames(trace, *, view="top", title=None, marks=None, notes=None) -> list[np.ndarray]     # view: "top" | "layers"
+record.side_by_side(traces, labels, *, title=None, marks=None, notes=None) -> list[np.ndarray]
 record.write_gif(frames, path, *, fps=10) / record.write_still(frame, path)
 plots.battery_curve(records_by_label, *, summarize=None, dashed=()) -> Figure   # dict[str, list[EpisodeRecord]]. dashed의 이름표는 점선
 plots.paired_bars(verdict) -> Figure                 # paired_verdict의 결과 dict
 plots.training_curve(run) -> Figure
 plots.margin_hist(records_by_label) -> Figure        # dict[str, list[EpisodeRecord]]
 plots.height_hist(traces_by_label) -> Figure         # dict[str, list[EpisodeTrace]]
-viewer.build_payload(trace, *, title=None) -> dict   # 3D 화면이 읽는 JSON
-viewer.page_html(payload, *, plotly_src=None) -> str / viewer.write_html(trace, path, *, title=None, inline=True) -> Path
+viewer.build_payload(trace, *, title=None, decisions=None) -> dict   # 3D 화면이 읽는 JSON
+viewer.page_html(payload, *, plotly_src=None) -> str / viewer.write_html(trace, path, *, title=None, inline=True, decisions=None) -> Path
 # inline=False면 outputs/scenes/assets/plotly.min.js를 상대 경로로 읽는다 (장면·확인용). 단독 배포(--out)는 inline
 ```
+
+- 선택 인자 (2026-12-01, dev3 장면 11, 기존 호출은 그대로): `marks`는 `[(cell, rgb)]`로 칸에 사각 테두리를 그린다 (`side_by_side`는 trace마다). `notes`는 걸음마다 숫자 줄 뒤에 붙는 짧은 글자다. `decisions`는 걸음마다 `None` 또는 `{"goal": Cell3 | None(귀환), "cands": [Cell3, ...](순위 순), "rank": int | None}`이다. 3D 화면: 목표 칸 금색 테두리, 0번 후보 보라 테두리(목표가 0번이면 생략), 그 밖의 후보 회색 점, 보이는 층 자르기를 따른다.
 
 - 입력은 `EpisodeTrace`다. 평가 기록에서 장면을 만들 때는 장면 스크립트가 `rollout.replay(env, building, rec.battery0, rec.actions, expect=rec)`로 판을 다시 굴려 `EpisodeTrace`를 얻는다.
 - 그림 함수의 `cells`는 `trace.cells[: t + 1]`이다. 드론은 `cells[-1]`에 있다.
