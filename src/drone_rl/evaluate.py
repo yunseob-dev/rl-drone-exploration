@@ -24,7 +24,8 @@ __all__ = [
     "save_records", "sign_test_p", "summarize", "to_record",
 ]
 
-RULE_METHODS = ("random", "nearest", "gain", "gainlos", "oracle")
+RULE_METHODS = ("random", "nearest", "gain", "gainlos", "oracle",
+                "oracle_cand8", "oracle_cand16")  # oracle_cand<K>: EXP-04 check 1
 TIE_EPS = 1e-12  # |d| <= TIE_EPS is a tie in paired_verdict (02-contracts.md, section 11)
 _WILSON_Z = statistics.NormalDist().inv_cdf(0.975)  # two-sided 95%
 
@@ -38,7 +39,8 @@ _MOVES_RE = re.compile(r"^B(\d+)$")
 # --- Spec parsers (section 9).
 
 def parse_policy_spec(spec: str) -> tuple[str, str | None, int | None]:
-    """`random` | `nearest` | `gain` | `gainlos` | `oracle` | `ppo:<run>:<pct>` | `ppo+shield:<run>:<pct>`
+    """`random` | `nearest` | `gain` | `gainlos` | `oracle` | `oracle_cand8` | `oracle_cand16` | `ppo:<run>:<pct>` |
+    `ppo+shield:<run>:<pct>`
     -> (method, run, pct). run and pct are None for rule-based methods."""
     if spec in RULE_METHODS:
         return spec, None, None

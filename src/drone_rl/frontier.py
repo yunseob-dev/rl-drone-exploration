@@ -30,7 +30,7 @@ from .contract import (
 from .sensor import RayTable, ray_table, visible
 
 __all__ = [
-    "Candidates", "GainFrontier", "NearestFrontier", "OraclePolicy", "RandomPolicy", "ball_offsets", "candidates",
+    "Candidates", "GainFrontier", "NearestFrontier", "OracleCandPolicy", "OraclePolicy", "RandomPolicy", "ball_offsets", "candidates",
     "distances", "first_step", "frontier_cells", "frontier_ph", "gain_scores", "hl_features", "hl_mask", "home_step",
     "los_gain_scores", "make_frontier_policy", "pick_best",
 ]
@@ -305,6 +305,62 @@ class OraclePolicy:
         return first_step(grid, state.pos, target)
 
 
+class OracleCandPolicy(OraclePolicy):
+    """`oracle_cand<K>` (EXP-04, check 1): the oracle's choice restricted to the high-level action space.
+
+    It moves by the high-level macro rule (macro.MacroController, 02-contracts.md section 12b). At every decision
+    it scores candidates(state, k=K, shield=True) with the true grid: free cells it would newly reveal (the oracle's
+    count) / P, P being the candidate's distance over the drone's map. The best one wins (ties: smaller P, then the
+    smaller cell); only candidates that would reveal something count, and with none left it returns home. Since
+    shielded candidates keep P + H <= battery, it always comes back. Greedy, so not a true upper bound.
+    """
+
+    def __init__(self, k: int, sensor_radius: int | None = None):
+        super().__init__(sensor_radius)
+        self.k = int(k)
+        self.macro = None
+
+    def begin(self, building: Building) -> None:
+        super().begin(building)
+        self.row = np.full(building.grid.size, -1, dtype=np.int64)  # flat cell -> row of self.cells
+        self.row[np.ravel_multi_index(tuple(self.cells.T), building.grid.shape)] = np.arange(len(self.cells))
+        self.bounds = np.searchsorted(self.owner, np.arange(len(self.cells) + 1))  # owner is sorted by row
+        from .macro import MacroController  # macro imports this module: import it here, not at the top
+
+        self.macro = MacroController()
+
+    def gains(self, known: np.ndarray, cells: np.ndarray) -> np.ndarray:
+        """Free cells each (true-map reachable) cell would newly reveal, by the oracle's visibility table."""
+        unknown = (np.asarray(known) == K_UNKNOWN).ravel()
+        rows = self.row[np.ravel_multi_index(tuple(np.asarray(cells, dtype=np.int64).T), known.shape)]
+        return np.array([int(unknown[self.seen[self.bounds[r]:self.bounds[r + 1]]].sum()) for r in rows],
+                        dtype=np.int64)
+
+    def __call__(self, obs, mask, state: ExploreState) -> int:
+        if self.building is None:
+            raise RuntimeError("oracle_cand needs begin(building) before the episode")
+        if state.steps == 0 and int(state.battery) == int(state.battery0):
+            self.macro.reset()  # a new episode: no macro carried over
+        if self.macro.needs_decision(state):
+            cand = candidates(state, k=self.k, table=self.table, shield=True)
+            chosen = None
+            if len(cand.cells):
+                gain = self.gains(state.known, cand.cells)
+                ok = gain > 0
+                if ok.any():
+                    best = pick_best(cand.cells[ok], gain[ok], cand.p[ok])
+                    chosen = next(i for i, cell in enumerate(cand.cells) if tuple(int(v) for v in cell) == best)
+            if chosen is None:
+                self.macro.start(A_RETURN, cand)
+            else:
+                # Hand the controller the chosen candidate as slot 0: its action numbers stop at A_RETURN = CAND_K,
+                # so with K > CAND_K a slot index >= CAND_K would read as "return home".
+                one = Candidates(*(arr[chosen:chosen + 1] for arr in (cand.cells, cand.p, cand.h, cand.los_gain,
+                                                                       cand.ball_gain)))
+                self.macro.start(0, one)
+        return self.macro.next_action(state)
+
+
 class RandomPolicy:
     """`random`: a uniformly drawn legal neighbour that still leaves enough battery to come home.
 
@@ -418,4 +474,6 @@ def make_frontier_policy(method: str, seed: int = 0, *, sensor_radius: int | Non
         return GainFrontier(sensor_radius, los=True)
     if method == "oracle":
         return OraclePolicy(sensor_radius)
+    if method.startswith("oracle_cand") and method[len("oracle_cand"):].isdigit():
+        return OracleCandPolicy(int(method[len("oracle_cand"):]), sensor_radius)
     raise ValueError(f"unknown rule-based method {method!r}")
