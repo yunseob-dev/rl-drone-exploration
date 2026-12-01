@@ -306,7 +306,9 @@ class DroneExploreEnv(gymnasium.Env):
 - 착륙: 드론이 출발점에 있을 때만 가능.
 - 배터리가 0이고 출발점에 있으면 착륙만 가능.
 - `shield=True`면 이동에 조건을 하나 더한다: `battery − 1 ≥ dist_home[옮겨 갈 칸]`. 평가 때 "귀환을 보장한 정책"을 재는 데만 쓴다. **학습에는 쓰지 않는다.**
-- **모든 행동이 막힌 마스크는 나오지 않는다.** 시험으로 확인한다.
+- 배터리가 0이면 이동은 모두 막힌다 (`shield`와 무관).
+- **끝나지 않은 판에서는 모든 행동이 막힌 마스크가 나오지 않는다.** 시험으로 확인한다. 끝난 판(소진)의 마스크는 모두 거짓일 수 있다.
+- 끝난 판에서 `step`을 부르면 `RuntimeError`다. `reset`을 먼저 부른다.
 
 ### 관측
 
@@ -383,7 +385,7 @@ random_policy(seed) -> Policy                                # 마스크 안에�
   | `make_policy(spec, seed=0, *, sensor_radius=None) -> Policy` | 정책. `random`만 `seed`를 쓴다. `ppo:`는 `ppo.load_policy`를 함수 안에서 늦게 import한다 |
   | `parse_building_spec(spec) -> Building` | 건물 하나 (`contract.parse_building(layers)`와 이름이 겹치지 않게 했다) |
   | `buildings(family, seedset) -> list[Building]` | 묶음의 건물을 seed가 작은 순서로 |
-  | `parse_battery(spec, building) -> tuple[int, float \| None]` | `(battery, level)`. `B` 지정이면 level은 `None` |
+  | `parse_battery(spec, building) -> tuple[int, float \| None]` | `(battery, level)`. `B` 지정이면 level은 `None`. `L`은 양수만(`L0`은 `ValueError`), `B0`은 된다 |
 
 ### 경로
 
@@ -397,6 +399,8 @@ random_policy(seed) -> Policy                                # 마스크 안에�
 | `scene_dir(name)` | `OUTPUT_ROOT/scenes/<name>/` |
 
 - 실험 결과 파일은 `exp_dir(name)` 아래에 둔다. 실험 설계 문서의 "산출물 경로"도 이 경로다 (`outputs/exp/exp0N_…/`).
+- `outputs/` 아래는 모두 git으로 추적한다 (`00-rules.md`의 "산출물").
+- **재현 기록**: `write_run_meta(directory, **extra) -> Path`가 `directory/meta.json`을 쓴다 (`run_meta(**extra)`: `commit`, `branch`, `dirty`, `command`, `python`, `versions`, `machine`, `time_utc`와 `extra`). 쓰는 곳: `logs/<run>/`(학습, `extra`에 `train`의 인자와 seed), `exp_dir(name)`(측정), `eval/<name>/`(`evaluate`, `extra`에 지정 문자열들과 `reps`, `sensor_radius`), 장면 폴더(`extra`에 고른 규칙. `selection.json`과 따로).
 
 ## 10. 규칙 기반 탐사 (`frontier.py`, dev2) — 확정
 
@@ -451,7 +455,7 @@ sign_test_p(n_pos, n_neg) -> float      # 양쪽 꼬리 정확 이항 검정
 - `reps`: 같은 건물을 굴리는 횟수. 결정적 방법은 1이다. `random`만 여러 번 굴린다 (`EXP-02`는 5).
 - `summarize`의 키는 `contract.SUMMARY_KEYS`다: 판 수, 돌아온 판 수, 귀환 성공률과 95% 신뢰구간(Wilson), 유효 탐사율 평균, 탐사율 평균, 돌아온 판만의 탐사율 평균, 걸음 수의 중앙값(모든 판), 남은 배터리의 중앙값(돌아온 판만), 실패 내역(`returning_at_end`가 `True`인 판 = 돌아오다 모자람, `False` = 탐사하다 끊김). 돌아온 판이 없으면 돌아온 판만의 값은 `None`이다.
 - `paired_verdict`:
-  - 입력: 두 기록 묶음 모두 family 하나, level 하나, `sensor_radius` 하나, `rep == 0`인 줄만 쓴다. 두 묶음의 seed 집합이 정확히 같아야 한다. 어긋나면 `ValueError`.
+  - 입력: 두 묶음을 합쳐 family 하나, level 하나, `sensor_radius` 하나여야 하고, 모든 줄이 `rep == 0`이어야 한다 (`rep ≠ 0`인 줄이 있으면 걸러 내지 않고 `ValueError`). 묶음 안에서 seed가 겹치거나 묶음이 비어도 `ValueError`. 두 묶음의 seed 집합이 정확히 같아야 한다.
   - 같은 `seed`끼리 짝을 지어 `d = eff_coverage(정책) − eff_coverage(규칙)`을 본다. `|d| ≤ 1e-12`이면 동점이다.
   - 돌려주는 키는 `contract.VERDICT_KEYS`다: `n`, `mean_policy`, `mean_rule`, `mean_diff`, `n_pos`, `n_neg`, `n_tie`, `p = sign_test_p(n_pos, n_neg)`, `verdict`, `diffs`(`[(seed, d), …]`, seed 순서). 그래프 2는 `diffs`를 그린다.
   - `verdict`: `conditions`에 `False`가 하나라도 있으면 `"undecidable"`. 아니면 `mean_diff ≤ 0`이면 `"rejected"`, `mean_diff ≥ min_diff`이고 `n_pos > n_neg`이고 `p < alpha`면 `"supported"`, 나머지는 `"deferred"`.
@@ -471,7 +475,8 @@ load_policy(path) -> Policy                                # 결정적 정책. S
 
 - `load_policy`가 돌려주는 정책은 `policy(obs, mask, state)`에서 **넘겨받은 `mask`를** `model.predict(obs, action_masks=mask, deterministic=True)`에 넘긴다. 마스크를 무시하면 `ppo+shield`에서 막힌 행동이 나와 환경이 `ValueError`를 낸다.
 
-- 체크포인트를 `CHECKPOINT_PCTS`마다 `checkpoint_path(run, pct)`에 남긴다. 0%는 학습 전의 모델이다.
+- 체크포인트를 `CHECKPOINT_PCTS`마다 `checkpoint_path(run, pct)`에 남긴다. 0%는 학습 전의 모델이다. 남길 때마다 커밋하고 push한다 (학습 스크립트가 하거나, 세션이 한다).
+- 학습을 시작할 때 `write_run_meta(train_log_path(run).parent, run=…, stages=…, total_steps=…, seed=…, n_envs=…)`를 쓴다. 같은 커밋, 같은 seed면 같은 학습이 되도록 SB3의 `seed`와 환경의 `reset(seed=…)`을 모두 이 seed에서 만든다 (CPU 학습에서도 스레드 수에 따라 조금 달라질 수 있다는 점을 보고에 적는다).
 - 학습 기록을 `train_log_path(run)`에 `TRAIN_LOG_COLUMNS` 열로 남긴다.
 - 커리큘럼: 승급 조건은 `PROMOTE_*` 상수, 섞는 비율은 `MIX_PREV`. 흐름은 `03-flows.md`의 "커리큘럼".
   - `info["stage"]`가 현재 단계인 판만 센다. 앞 단계에서 섞여 온 판과 승급 직전에 시작한 판은 세지 않는다.
@@ -490,7 +495,7 @@ record.known_at(trace, t) -> np.ndarray          # t걸음까지 드러난 지�
 record.trace_frames(trace, *, view="top", title=None) -> list[np.ndarray]     # view: "top" | "layers"
 record.side_by_side(traces, labels, *, title=None) -> list[np.ndarray]
 record.write_gif(frames, path, *, fps=10) / record.write_still(frame, path)
-plots.battery_curve(records_by_label) -> Figure      # dict[str, list[EpisodeRecord]]
+plots.battery_curve(records_by_label, *, summarize=None) -> Figure   # dict[str, list[EpisodeRecord]]
 plots.paired_bars(verdict) -> Figure                 # paired_verdict의 결과 dict
 plots.training_curve(run) -> Figure
 plots.margin_hist(records_by_label) -> Figure        # dict[str, list[EpisodeRecord]]
@@ -504,7 +509,7 @@ viewer.build_payload(trace) -> dict              # 3D 화면이 읽는 JSON
 - `draw_top`의 출력 크기는 `building.size`와 `cell_px`로만 정해진다 (배터리 막대 자리 포함). `side_by_side`는 같은 높이로 맞춘 프레임을 가로로 붙이고, 길이가 다르면 짧은 쪽의 마지막 프레임을 유지한다.
 - 프레임 글자는 숫자와 짧은 영어 약어로 쓴다 (`step 120  cov 0.54  batt 80  margin 12`). 한글 글꼴 문제를 피한다. 마지막 프레임에는 `LANDED` 또는 `BATTERY OUT`을 적는다. 글자는 `render.caption`이 그린다 (pygame은 `render.py` 안에서만).
 - `plots`의 함수는 matplotlib `Figure`를 돌려주고, 저장은 부른 쪽이 한다(`fig.savefig`). 백엔드는 `Agg`. 한글 글꼴은 `AppleSDGothicNeo`, `NanumGothic`, `Noto Sans CJK KR` 순서로 찾고, 없으면 경고를 내고 기본 글꼴을 쓴다.
-  - `battery_curve`: 이름표마다 수준(`level`)별 유효 탐사율 평균의 선, 아래 칸에 귀환 성공률. `level`이 `None`인 기록은 뺀다.
+  - `battery_curve`: 이름표마다 수준(`level`)별 유효 탐사율 평균의 선, 아래 칸에 귀환 성공률(Wilson 구간). `level`이 `None`인 기록은 뺀다. (이름표, 수준) 묶음마다 `evaluate.summarize`를 불러 그 값을 그린다. `summarize=None`이면 함수 안에서 늦게 import한다 (시험에서는 손으로 만든 함수를 넘긴다).
   - `margin_hist`: 돌아온 판의 `battery_left`만 그린다.
   - `height_hist`: `trace.cells`의 z를 걸음마다 세어 높이별 비율로 그린다 (기록을 다시 굴려 얻은 trace).
 - **3D 화면의 칸**: 드러난 막힘 칸은 불투명한 정육면체, 아직 모르는 실제 막힘 칸은 흐린 회색 반투명, 빈칸은 그리지 않는다. 드론과 지나온 길을 그린다.
