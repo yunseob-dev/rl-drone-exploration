@@ -1,0 +1,220 @@
+"""Result graphs as matplotlib Figures. Owned by drone-dev3.
+
+Contract: docs/dev/02-contracts.md, section 13; graphs 1-5 of docs/research/00.Background/video-plan.md.
+Each function returns a Figure; the caller saves it (fig.savefig). Backend Agg, no window.
+Verdict numbers are not recomputed here: battery_curve draws evaluate.summarize (SUMMARY_KEYS) and paired_bars
+draws evaluate.paired_verdict (VERDICT_KEYS) as they are.
+"""
+from __future__ import annotations
+
+import csv
+import math
+import warnings
+from collections.abc import Callable
+
+import matplotlib
+
+matplotlib.use("Agg")
+
+from matplotlib import font_manager  # noqa: E402
+from matplotlib.figure import Figure  # noqa: E402
+
+from . import contract as c  # noqa: E402
+
+KOREAN_FONTS = ("AppleSDGothicNeo", "NanumGothic", "Noto Sans CJK KR")  # looked up in this order
+COLOURS = ("#4C72B0", "#DD8452", "#55A868", "#C44E52", "#8172B3", "#937860", "#DA8BC3", "#8C8C8C")
+POS_RGB, NEG_RGB, TIE_RGB = "#4C72B0", "#C44E52", "#8C8C8C"
+VERDICT_KO = {"supported": "지지", "rejected": "기각", "deferred": "보류", "undecidable": "판정할 수 없음"}
+
+_font_done = False
+
+
+def _norm(name: str) -> str:
+    return name.replace(" ", "").replace("-", "").lower()
+
+
+def korean_font() -> str | None:
+    """The first installed font of KOREAN_FONTS, or None."""
+    installed = {_norm(f.name): f.name for f in font_manager.fontManager.ttflist}
+    for want in KOREAN_FONTS:
+        if _norm(want) in installed:
+            return installed[_norm(want)]
+    return None
+
+
+def setup_fonts() -> str | None:
+    """Use a Korean font for every figure; warn once and keep the default font when none is installed."""
+    global _font_done
+    name = korean_font()
+    if not _font_done:
+        _font_done = True
+        if name is None:
+            warnings.warn(f"no Korean font found ({', '.join(KOREAN_FONTS)}); Korean text may not render",
+                          stacklevel=2)
+    if name is not None:
+        matplotlib.rcParams["font.family"] = [name]
+    matplotlib.rcParams["axes.unicode_minus"] = False
+    return name
+
+
+def _colour(i: int) -> str:
+    return COLOURS[i % len(COLOURS)]
+
+
+def _default_summarize() -> Callable:
+    from .evaluate import summarize  # dev2's module; imported late so plots works before it is merged
+
+    return summarize
+
+
+# --- Graph 1: effective coverage by battery level, with return rate.
+
+def battery_curve(records_by_label: dict, *, summarize: Callable | None = None) -> Figure:
+    """Per label, a line of mean effective coverage against battery level, and the return rate below.
+
+    Records with level None are left out. Each (label, level) group goes through evaluate.summarize.
+    """
+    setup_fonts()
+    summarize = summarize or _default_summarize()
+    fig = Figure(figsize=(7.0, 6.0), constrained_layout=True)
+    ax_cov, ax_ret = fig.subplots(2, 1, sharex=True, gridspec_kw={"height_ratios": [2, 1]})
+    for i, (label, records) in enumerate(records_by_label.items()):
+        levels = sorted({r.level for r in records if r.level is not None})
+        if not levels:
+            continue
+        sums = [summarize([r for r in records if r.level == lv]) for lv in levels]
+        col = _colour(i)
+        ax_cov.plot(levels, [s["eff_coverage_mean"] for s in sums], "o-", color=col, label=label)
+        ret = [s["return_rate"] for s in sums]
+        lo = [r - s["return_ci_low"] for r, s in zip(ret, sums)]
+        hi = [s["return_ci_high"] - r for r, s in zip(ret, sums)]
+        ax_ret.errorbar(levels, ret, yerr=[lo, hi], fmt="o-", color=col, capsize=3, label=label)
+    ax_cov.set_ylabel("유효 탐사율 평균")
+    ax_cov.set_ylim(0, 1)
+    ax_cov.grid(alpha=0.3)
+    ax_cov.legend(loc="best", fontsize="small")
+    ax_ret.set_ylabel("귀환 성공률")
+    ax_ret.set_ylim(0, 1.05)
+    ax_ret.set_xlabel("배터리 수준 (기준 배터리의 배수)")
+    ax_ret.grid(alpha=0.3)
+    fig.suptitle("배터리 수준별 유효 탐사율과 귀환 성공률")
+    return fig
+
+
+# --- Graph 2: paired differences per building.
+
+def paired_bars(verdict: dict) -> Figure:
+    """Bars of (policy - rule) effective coverage per building, from paired_verdict's "diffs", smallest first."""
+    setup_fonts()
+    diffs = sorted(verdict["diffs"], key=lambda sd: (sd[1], sd[0]))
+    vals = [d for _, d in diffs]
+    cols = [POS_RGB if d > 1e-12 else NEG_RGB if d < -1e-12 else TIE_RGB for d in vals]
+    fig = Figure(figsize=(8.0, 4.0), constrained_layout=True)
+    ax = fig.subplots()
+    ax.bar(range(len(vals)), vals, width=1.0, color=cols, linewidth=0)
+    ax.axhline(0.0, color="black", linewidth=0.8)
+    ax.axhline(verdict["mean_diff"], color="black", linestyle="--", linewidth=0.8,
+               label=f"평균 차이 {verdict['mean_diff']:+.3f}")
+    ax.set_xlim(-0.5, max(len(vals), 1) - 0.5)
+    ax.set_xticks([])
+    ax.set_xlabel(f"건물 (차이 순서, {verdict['n']}개)")
+    ax.set_ylabel("유효 탐사율 차이 (정책 - 규칙)")
+    ax.legend(loc="upper left", fontsize="small")
+    word = VERDICT_KO.get(verdict["verdict"], str(verdict["verdict"]))
+    ax.set_title(f"이긴 건물 {verdict['n_pos']} · 진 건물 {verdict['n_neg']} · 같음 {verdict['n_tie']}"
+                 f"   부호 검정 p = {verdict['p']:.3g}   판정: {word}")
+    ax.grid(axis="y", alpha=0.3)
+    return fig
+
+
+# --- Graph 3: training curve.
+
+def _num(v: str) -> float:
+    return math.nan if v in ("", None) else float(v)
+
+
+def read_train_log(run: str) -> dict[str, list[float]]:
+    """Columns of train_log_path(run) as float lists (empty cells -> nan)."""
+    with open(c.train_log_path(run), newline="") as fh:
+        rows = list(csv.DictReader(fh))
+    return {k: [_num(r[k]) for r in rows] for k in c.TRAIN_LOG_COLUMNS}
+
+
+def training_curve(run: str) -> Figure:
+    """global_step against return rate and effective coverage of the current stage; promotions marked."""
+    setup_fonts()
+    log = read_train_log(run)
+    steps, stages = log["global_step"], log["curriculum_stage"]
+    fig = Figure(figsize=(8.0, 5.0), constrained_layout=True)
+    ax_ret, ax_cov = fig.subplots(2, 1, sharex=True)
+    ax_ret.plot(steps, log["return_rate"], color=_colour(0))
+    ax_ret.axhline(c.PROMOTE_RETURN_RATE, color="grey", linestyle=":", linewidth=0.8,
+                   label=f"승급 귀환 성공률 {c.PROMOTE_RETURN_RATE:g}")
+    ax_ret.set_ylabel("귀환 성공률")
+    ax_ret.set_ylim(0, 1.05)
+    ax_cov.plot(steps, log["eff_coverage_mean"], color=_colour(1), label="유효 탐사율")
+    ax_cov.plot(steps, log["coverage_mean"], color=_colour(1), alpha=0.4, linestyle="--", label="탐사율")
+    ax_cov.set_ylabel("탐사율 평균")
+    ax_cov.set_ylim(0, 1)
+    ax_cov.set_xlabel("학습 step")
+    for i in range(1, len(stages)):
+        if stages[i] != stages[i - 1]:
+            for ax in (ax_ret, ax_cov):
+                ax.axvline(steps[i], color="black", linewidth=0.8, alpha=0.6)
+            ax_ret.annotate(f"{int(stages[i])}단계", (steps[i], 1.0), xytext=(3, -12),
+                            textcoords="offset points", fontsize="small")
+    for ax in (ax_ret, ax_cov):
+        ax.grid(alpha=0.3)
+        ax.legend(loc="lower right", fontsize="small")
+    fig.suptitle(f"학습 곡선 ({run}), 현재 단계 최근 {c.PROMOTE_WINDOW}판 평균")
+    return fig
+
+
+# --- Graph 4: battery left on landing.
+
+def margin_hist(records_by_label: dict) -> Figure:
+    """Histogram of battery_left of the episodes that came back, per label."""
+    setup_fonts()
+    fig = Figure(figsize=(7.0, 4.0), constrained_layout=True)
+    ax = fig.subplots()
+    lefts = {lab: [r.battery_left for r in recs if r.success] for lab, recs in records_by_label.items()}
+    top = max((max(v) for v in lefts.values() if v), default=0)
+    bins = range(0, top + 2, max(1, (top + 1) // 30 + 1))
+    for i, (lab, vals) in enumerate(lefts.items()):
+        n = len(records_by_label[lab])
+        ax.hist(vals, bins=bins, histtype="step", linewidth=1.5, color=_colour(i),
+                label=f"{lab} (돌아온 판 {len(vals)}/{n})")
+    ax.set_xlabel("착륙할 때 남은 배터리 (걸음)")
+    ax.set_ylabel("판 수")
+    ax.legend(loc="best", fontsize="small")
+    ax.grid(alpha=0.3)
+    ax.set_title("귀환 여유 분포 (돌아온 판만)")
+    return fig
+
+
+# --- Graph 5: share of steps at each height.
+
+def height_hist(traces_by_label: dict) -> Figure:
+    """Share of trace.cells at each height z, per label (traces from replayed records)."""
+    setup_fonts()
+    counts = {}
+    top = 0
+    for lab, traces in traces_by_label.items():
+        zs = [int(cell[0]) for tr in traces for cell in tr.cells]
+        top = max([top, *(tr.building.height for tr in traces)])
+        counts[lab] = zs
+    fig = Figure(figsize=(7.0, 4.0), constrained_layout=True)
+    ax = fig.subplots()
+    k = max(len(counts), 1)
+    width = 0.8 / k
+    for i, (lab, zs) in enumerate(counts.items()):
+        share = [zs.count(z) / len(zs) if zs else 0.0 for z in range(top)]
+        ax.bar([z - 0.4 + width * (i + 0.5) for z in range(top)], share, width=width, color=_colour(i),
+               label=lab)
+    ax.set_xticks(range(top))
+    ax.set_xlabel("높이 z (0 = 바닥)")
+    ax.set_ylabel("머문 걸음의 비율")
+    ax.legend(loc="best", fontsize="small")
+    ax.grid(axis="y", alpha=0.3)
+    ax.set_title("고도 분포")
+    return fig

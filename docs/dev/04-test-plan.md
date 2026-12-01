@@ -57,6 +57,7 @@
 | 10 | `needs_truth`가 있는 정책에만 `begin`이 불린다 |
 | 11 | `replay`가 `run_episode`와 같은 `EpisodeTrace`를 낸다. `expect`로 준 기록과 다르면 `ValueError` |
 | 12 | `EVAL_RECORD_COLUMNS`가 `02-contracts.md` 3절의 열과 순서가 같다. `record_name`이 이름 규칙의 예와 같고 서로 겹치지 않는다 |
+| 13 | `write_run_meta`가 커밋, 버전, 인자를 `meta.json`에 쓴다 |
 
 ### `mapgen.py`의 문 위치 (dev1) — `tests/test_mapgen.py`
 

@@ -5,5 +5,3 @@ __pycache__/
 .DS_Store
 wandb/
 .worktrees/
-outputs/checkpoints/ppo_smoke_*/
-outputs/scenes/dev3_check/
