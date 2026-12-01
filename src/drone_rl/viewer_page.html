@@ -17,6 +17,8 @@
   #step { width: 360px; }
   button { font-size: 13px; padding: 3px 10px; }
   #plot { width: 100vw; height: calc(100vh - 92px); }
+  body.record .ctl { display: none; }
+  body.record #plot { height: calc(100vh - 70px); }
   #legend { padding: 4px 14px; font-size: 12px; color: #555; }
   .sw { display: inline-block; width: 11px; height: 11px; vertical-align: -1px; margin: 0 4px 0 10px; }
 </style>
@@ -42,6 +44,8 @@
 <div id="plot"></div>
 <script>
 const P = __PAYLOAD__;
+const RECORD = location.hash === "#record";
+if (RECORD) document.body.classList.add("record");
 const D = P.height, H = P.size, W = P.size, T = P.cells.length - 1;
 const grid = P.grid, rs = P.reveal_step;
 const isWall = (z, y, x) => z >= 0 && z < D && y >= 0 && y < H && x >= 0 && x < W && grid[z][y][x] === 1;
@@ -90,7 +94,11 @@ function frame(t) {
   const shown = WALLS.filter(([z]) => z <= zcut);
   const known = shown.filter(([z, y, x]) => seen(z, y, x));
   const ghost = ghostEl.checked ? shown.filter(([z, y, x]) => !seen(z, y, x)) : [];
-  const a = mesh(known, seen, zcut);
+  // Revealed walls above the drone's level are drawn semi-transparent so the drone is not hidden behind them.
+  const dzNow = P.cells[t][0];
+  const low = known.filter(([z]) => z <= dzNow), high = known.filter(([z]) => z > dzNow);
+  const a = mesh(low, (z, y, x) => z <= dzNow && seen(z, y, x), zcut);
+  const h = mesh(high, seen, zcut);
   const g = mesh(ghost, isWall, zcut);
   const path = P.cells.slice(0, t + 1);
   // Path segments above the level cut are hidden: a cell above the cut becomes a gap (null) in the line.
@@ -100,6 +108,9 @@ function frame(t) {
     {type: "mesh3d", x: a.X, y: a.Y, z: a.Z, i: a.I, j: a.J, k: a.K, intensity: a.C, intensitymode: "vertex",
      colorscale: [[0, "#2c4f7c"], [1, "#7fb3e0"]], cmin: 0, cmax: Math.max(1, D - 1), showscale: false,
      flatshading: true, lighting: {ambient: 0.55, diffuse: 0.8, specular: 0.05}, hoverinfo: "skip", name: "seen"},
+    {type: "mesh3d", x: h.X, y: h.Y, z: h.Z, i: h.I, j: h.J, k: h.K, intensity: h.C, intensitymode: "vertex",
+     colorscale: [[0, "#2c4f7c"], [1, "#7fb3e0"]], cmin: 0, cmax: Math.max(1, D - 1), showscale: false,
+     opacity: 0.3, flatshading: true, hoverinfo: "skip", name: "seen above the drone"},
     {type: "mesh3d", x: g.X, y: g.Y, z: g.Z, i: g.I, j: g.J, k: g.K, color: "#b0b0b0", opacity: 0.12,
      flatshading: true, hoverinfo: "skip", name: "unknown"},
     {type: "scatter3d", mode: "lines", x: ctr(2), y: ctr(1), z: ctr(0), line: {color: "#e08c1e", width: 5}, connectgaps: false,
@@ -107,7 +118,7 @@ function frame(t) {
     {type: "scatter3d", mode: "markers", x: [sx + 0.5], y: [sy + 0.5], z: [sz + 0.5],
      marker: {size: 6, color: "#28aa3c", symbol: "square"}, hoverinfo: "skip", name: "start"},
     {type: "scatter3d", mode: "markers", x: [dx + 0.5], y: [dy + 0.5], z: [dz + 0.5],
-     marker: {size: 7, color: "#dc1e1e"}, hoverinfo: "skip", name: "drone"},
+     marker: {size: 10, color: "#dc1e1e", line: {color: "#ffffff", width: 2}}, hoverinfo: "skip", name: "drone"},
   ];
 }
 
@@ -118,7 +129,7 @@ const layout = {
           zaxis: {title: "z", range: [0, D]}},
 };
 
-function show(t) {
+function show(t, eye) {
   t = Math.max(0, Math.min(T, t));
   stepEl.value = t;
   document.getElementById("zcutv").textContent = zcutEl.value;
@@ -126,8 +137,16 @@ function show(t) {
   document.getElementById("stats").textContent =
     `step ${t}/${T}  cov ${P.coverage[t].toFixed(2)}  batt ${b}/${P.battery0}  margin ${m}`;
   document.getElementById("end").textContent = t === T ? (P.success ? "LANDED" : "BATTERY OUT") : "";
-  Plotly.react("plot", frame(t), layout, {displaylogo: false, responsive: true});
+  const lay = eye ? {...layout, scene: {...layout.scene,
+    camera: {eye: eye, center: {x: 0, y: 0, z: 0}, up: {x: 0, y: 0, z: 1}}}} : layout;
+  return Plotly.react("plot", frame(t), lay, {displaylogo: false, responsive: !RECORD, displayModeBar: !RECORD});
 }
+
+// Recording (scripts/record_viewer.py): open with #record, then await drawFrame(t, {x, y, z}) for each frame.
+// Step and camera are set explicitly per frame, so the same arguments always give the same pictures.
+window.drawFrame = (t, eye) => show(t, eye).then(() => new Promise((r) => requestAnimationFrame(() =>
+  requestAnimationFrame(r))));
+window.viewerSteps = T;
 
 let timer = null;
 const playEl = document.getElementById("play"), speedEl = document.getElementById("speed");
