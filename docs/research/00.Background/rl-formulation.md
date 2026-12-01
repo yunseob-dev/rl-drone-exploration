@@ -7,10 +7,11 @@
   - 관측, 행동, 보상, 종료, 할인율, 신경망, 기준선의 규칙을 정의한다.
   - 한 판의 보상 합이 주 지표(유효 탐사율)와 같아지도록 보상을 짰다.
   - 귀환은 규칙이 보장하고 정책은 어느 경계로 갈지만 배운다 (2026-12-01, [[25.selection-only-policy-with-return-shield]]). 귀환 시점까지 배운 정책은 보조 결과다.
+  - 정책은 후보 주변 지도 조각을 보고, 지도학습으로 만든 실제 이득 예측기에서 출발해 PPO로 다듬는다 (2026-12-01, [[26.map-patch-policy-from-gain-predictor]]).
 - **관련 문서:**
   - [[research-definition]], [[problem-scope]]
   - [[03.pipe-project-lessons]], [[04.tech-stack]]
-  - [[04.return-decision-by-policy]], [[05.effective-coverage-metric]], [[24.high-level-frontier-action]], [[25.selection-only-policy-with-return-shield]]
+  - [[04.return-decision-by-policy]], [[05.effective-coverage-metric]], [[24.high-level-frontier-action]], [[25.selection-only-policy-with-return-shield]], [[26.map-patch-policy-from-gain-predictor]]
 
 표시의 뜻은 [[research-definition]]과 같다 (확정 / 초안 / 미정). 공간과 센서의 모습은 [[problem-scope]]에 있고, 여기는 MDP를 적는다. 이 문서의 숫자 가운데 이 프로젝트에서 잰 것은 아직 없다.
 
@@ -19,7 +20,7 @@
 | # | 구성 요소 | 값 | 상태 |
 |---|---|---|---|
 | 1 | Environment | 3D 격자 건물 한 층, 미지 지도, 배터리 B | 확정 |
-| 2 | Observation | 경계 후보 16개의 특징 13개씩 + 벡터 8개(배터리, 출발점 방향, 귀환 거리, 높이 등). 길이 216 ([[25.selection-only-policy-with-return-shield]]). 그 전의 상위 행동 정책은 후보 8개 × 10 + 8 = 88, 기본 행동 정책은 지도 조각 21×21×전 높이 + 벡터 | 초안 |
+| 2 | Observation | 경계 후보 16개마다 특징 13개 + 후보 주변 지도 조각(13×13, 모든 높이), 그리고 벡터 8개(배터리, 출발점 방향, 귀환 거리, 높이 등) ([[26.map-patch-policy-from-gain-predictor]]). 결정 25의 정책(`sel_*`)은 조각 없이 16 × 13 + 8 = 216. 그 전의 상위 행동 정책은 후보 8개 × 10 + 8 = 88, 기본 행동 정책은 지도 조각 21×21×전 높이 + 벡터 | 초안 |
 | 3 | Action | 상위 행동: 갔다가 돌아올 수 있는 경계 후보 16개 중 하나. 그런 후보가 없을 때만 귀환 ([[25.selection-only-policy-with-return-shield]]). 이동은 매크로 제어기. 기본 행동(6방향 + 착륙)은 환경과 기록에 남는다 | 확정 (2026-12-01 두 번 바꿈: 24, 25) |
 | 4 | Reward | 새로 드러난 빈칸의 비율. 배터리가 다 되면 그때까지 받은 것을 모두 잃는다 | 초안 |
 | 5 | 종료 | 착륙(성공), 배터리 소진(실패) | 초안 |
@@ -133,7 +134,9 @@
 
 ## 신경망과 PPO 설정 (초안)
 
-> 지금의 상위 행동 정책(결정 25)은 후보마다 같은 망으로 점수를 매긴다: 후보 인코더 [특징 13, 벡터 8] → 64 → 64, 문맥(평균과 최댓값) 128, 후보 점수 [인코딩, 문맥] → 64 → 1, 가치 [문맥, 벡터] → 64 → 1. `gainlos`가 고르는 0번 후보를 흉내 내는 것에서 시작해 PPO로 다듬는다 (초안 설정: lr 1e-4, ent_coef 0.003, n_steps 256 × 환경 4, batch 256, epochs 5, target_kl 0.02, γ 1.0). 숫자는 `EXP-05`의 16칸 시험에서 확정한다. 그 전의 상위 행동 정책(`hl_curr_16`, `hl_tight_16`)은 MLP [128, 128]이었다. 아래는 기본 행동 정책의 설정이다.
+> 지금의 판정 대상 정책(결정 26)은 실제 이득 예측기(조각 CNN + 특징, 지도학습, PPO 동안 고정) 위에 잔차 점수와 가치를 PPO로 배운다: logit = k × (예측 이득 ÷ P) ÷ 후보 중 최댓값 + 잔차. PPO 설정은 결정 25와 같다. 숫자는 `EXP-07`에서 확정한다.
+>
+> 결정 25의 정책(`sel_16`, `sel_32`)은 후보마다 같은 망으로 점수를 매긴다: 후보 인코더 [특징 13, 벡터 8] → 64 → 64, 문맥(평균과 최댓값) 128, 후보 점수 [인코딩, 문맥] → 64 → 1, 가치 [문맥, 벡터] → 64 → 1. `gainlos`가 고르는 0번 후보를 흉내 내는 것에서 시작해 PPO로 다듬는다 (초안 설정: lr 1e-4, ent_coef 0.003, n_steps 256 × 환경 4, batch 256, epochs 5, target_kl 0.02, γ 1.0). 숫자는 `EXP-05`의 16칸 시험에서 확정한다. 그 전의 상위 행동 정책(`hl_curr_16`, `hl_tight_16`)은 MLP [128, 128]이었다. 아래는 기본 행동 정책의 설정이다.
 
 - SB3 `MultiInputPolicy` + 배관 프로젝트의 작은 CNN. 입력 채널 수만 바꾼다.
   - Conv 3×3 (18 → 32) → Conv 3×3 (32 → 64) → Flatten → 벡터와 이어 붙임 → FC 128
