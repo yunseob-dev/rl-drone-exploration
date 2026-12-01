@@ -1,5 +1,5 @@
 {
-  "commit": "80326a8546ad0412ac85537426dbef0db961522e",
+  "commit": "fba14e7c78b5cc87bbe7f15a3aecc680ac8a4c0a",
   "branch": "feat/viz",
   "dirty": false,
   "command": "scripts/scene10_early_return.py",
@@ -12,7 +12,7 @@
     "platform": "Linux-6.18.44-fc-v1098-x86_64-with-glibc2.39",
     "cpus": 4
   },
-  "time_utc": "2026-12-01T22:49:38+00:00",
+  "time_utc": "2026-12-01T23:21:04+00:00",
   "scene_video": "seed2000000_policy_ppo_hl_tight_16_100_3d",
   "fake": false,
   "label": "policy ppo:hl_tight_16:100",
@@ -27,10 +27,10 @@
   "width": 1280,
   "height": 720,
   "fps": 30,
-  "frames": 141,
-  "seconds": 4.7,
+  "frames": 171,
+  "seconds": 5.7,
   "frames_per_step": 3,
-  "hold": 2.0,
+  "hold": 3.0,
   "camera": {
     "azim": -130.0,
     "deg_per_frame": 0.25,

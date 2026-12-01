@@ -1,5 +1,5 @@
 {
-  "commit": "80326a8546ad0412ac85537426dbef0db961522e",
+  "commit": "fba14e7c78b5cc87bbe7f15a3aecc680ac8a4c0a",
   "branch": "feat/viz",
   "dirty": false,
   "command": "scripts/scene10_early_return.py",
@@ -12,7 +12,7 @@
     "platform": "Linux-6.18.44-fc-v1098-x86_64-with-glibc2.39",
     "cpus": 4
   },
-  "time_utc": "2026-12-01T22:49:45+00:00",
+  "time_utc": "2026-12-01T23:21:12+00:00",
   "fake": false,
   "scene": "scene10_early_return",
   "policy": "ppo:hl_tight_16:100",

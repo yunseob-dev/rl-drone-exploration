@@ -254,17 +254,23 @@ def pair_scene(out: Path, prefix: str, recs: dict, *, title: str, fake: bool, wi
 
         fam, seed, _ = seeds.pop()
         mp4s = []
+        # Same camera in every panel: the camera turns a fixed amount per frame, so every video gets the same
+        # frame count by holding a shorter episode's last step longer.
+        base = {**vars(record_viewer.parser().parse_args(["--out-dir", "."])), **(FAKE_VIDEO if fake else {}),
+                **(video_options or {})}
+        longest = max(len(tr.cells) for tr in traces.values())
         for lab, tr in traces.items():
+            extra_frames = (longest - len(tr.cells)) * base["frames_per_step"]
+            hold = {"hold": base["hold"] + extra_frames / base["fps"]}
             safe = "".join(ch if ch.isalnum() else "_" for ch in lab).strip("_")
             video_title = tag(f"{lab}  {fam}:{seed}  {title.split('  ')[-1]}  {end_note(tr)}", fake)
             video(tr, out, f"{prefix}{safe}_3d", fake=fake, stills="last", title=video_title,
                   decisions=decisions.get(lab),
                                what={"label": lab, "method": recs[lab].method, "run": recs[lab].run,
                                      "pct": recs[lab].pct, "building": f"{fam}:{seed}",
-                                     "battery0": recs[lab].battery0}, **(video_options or {}))
+                                     "battery0": recs[lab].battery0}, **{**(video_options or {}), **hold})
             mp4s.append(out / f"{prefix}{safe}_3d" / f"{prefix}{safe}_3d.mp4")
-        fps = (FAKE_VIDEO if fake else {}).get("fps") or (video_options or {}).get("fps") or 30
-        record_viewer.hstack_videos(mp4s, out / f"{prefix}side_by_side_3d.mp4", fps=fps,
+        record_viewer.hstack_videos(mp4s, out / f"{prefix}side_by_side_3d.mp4", fps=base["fps"],
                                     still=out / f"{prefix}side_by_side_3d_last.png")
     return traces
 
