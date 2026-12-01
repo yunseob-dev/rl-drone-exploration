@@ -1,5 +1,5 @@
 {
-  "commit": "fba14e7c78b5cc87bbe7f15a3aecc680ac8a4c0a",
+  "commit": "c22e0e414dae4029859f462bdf6c381f2e44338f",
   "branch": "feat/viz",
   "dirty": false,
   "command": "scripts/scene9_stepwise_failure.py",
@@ -12,7 +12,7 @@
     "platform": "Linux-6.18.44-fc-v1098-x86_64-with-glibc2.39",
     "cpus": 4
   },
-  "time_utc": "2026-12-01T23:14:31+00:00",
+  "time_utc": "2026-12-01T23:41:00+00:00",
   "scene_video": "seed2000000_rule_gainlos_3d",
   "fake": false,
   "label": "rule gainlos",
