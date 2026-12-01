@@ -186,11 +186,13 @@ def make_model(env, seed: int = 0, **overrides) -> MaskablePPO:
 
 
 def train(run: str, *, stages=(1, 2, 3, 4), total_steps: int, seed: int = 0, n_envs: int = 4,
-          vec_env: str = "dummy", on_checkpoint=None, resume: bool = False, **model_overrides) -> None:
+          vec_env: str = "dummy", on_checkpoint=None, resume: bool = False, meta_extra: dict | None = None,
+          **model_overrides) -> None:
     """Train `run` through `stages`; checkpoints at CHECKPOINT_PCTS, one log row per rollout.
 
     vec_env ("dummy" | "subproc"), on_checkpoint(run, pct, path) and resume are additions with defaults: the training
     script uses on_checkpoint to commit and push each checkpoint. model_overrides go to MaskablePPO (tests only).
+    meta_extra is merged into meta.json (probe runs record what they changed there).
     resume=True continues from the latest checkpoint of `run` (model, curriculum stage and window, episode count);
     rows of train.csv written after that checkpoint are dropped. The environments are reseeded with
     seed + checkpoint step, so a resumed run is reproducible but not identical to an uninterrupted one.
@@ -203,7 +205,7 @@ def train(run: str, *, stages=(1, 2, 3, 4), total_steps: int, seed: int = 0, n_e
     args = dict(run=run, stages=list(stages), total_steps=total_steps, seed=seed, n_envs=n_envs, vec_env=vec_env,
                 torch_threads=TORCH_THREADS,
                 settings={**dict(gamma=GAMMA, n_steps=N_STEPS, batch_size=BATCH_SIZE, n_epochs=N_EPOCHS,
-                                 ent_coef=ENT_COEF), **model_overrides})
+                                 ent_coef=ENT_COEF), **model_overrides}, **(meta_extra or {}))
     found = _latest_checkpoint(run) if resume else None
     if resume and found is None:
         raise FileNotFoundError(f"no checkpoint with a state file to resume {run} from")
