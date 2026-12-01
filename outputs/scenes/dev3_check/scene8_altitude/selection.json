@@ -2,10 +2,10 @@
   "rule": "policy episode with mean_z closest to the median mean_z; ties -> smaller seed",
   "chosen": {
     "policy": "FAKE:gain",
-    "building": "stage4:102",
-    "battery": "L0.5",
-    "mean_z": 2.311418685121107,
-    "median_mean_z": 2.304861884933435
+    "building": "stage4:100",
+    "battery": "L0.25",
+    "mean_z": 2.2797202797202796,
+    "median_mean_z": 2.2419009561866705
   },
   "n_match": 2,
   "n_total": 4,
