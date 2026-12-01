@@ -569,6 +569,38 @@ class SelectPolicy:                         # contract.Policy
 - **`load_policy`:** 관측 공간이 `(SEL_OBS_DIM,)`이면 `SelectPolicy`, `(HL_OBS_DIM,)`이면 `HLPolicy`, 그 밖은 기본 행동 정책. `redecide`는 체크포인트 옆 `ckpt_p<pct>.json`이나 run의 `meta.json`에서 읽는다.
 - **같음 시험:** 같은 건물·배터리·모델에서 `SelectEnv`의 기본 행동열과 `run_episode(env, SelectPolicy(model))`의 행동열·성공·탐사율이 같다 (규칙 A·B 모두).
 
+## 12d. 지도 조각 정책 (`gainpred.py`는 dev2, `mapsel.py`·`ppo.py`는 dev1) — 초안 (결정 26, `EXP-07`, 2026-12-01)
+
+12c(후보 16개, 귀환 규칙, 다시 결정 규칙 B)에 후보 주변 지도 조각과 고정 이득 예측기를 더한다. 12b·12c의 상수·함수·체크포인트(`hl_*`, `sel_*`)와 기본 행동 체크포인트는 그대로 두고 계속 불러 평가할 수 있어야 한다.
+
+```python
+# gainpred.py (dev2) — scripts/exp06_gain_pred.py의 조각·예측기 코드를 옮긴다. exp06 스크립트는 이것을 import한다.
+PATCH_R = 6                                  # 조각 반지름: 13 x 13
+patch_at(known, cell) -> np.ndarray          # (HEIGHT_MAX, 13, 13) uint8 코드 (K_UNKNOWN / K_FREE / K_BLOCKED)
+                                             # 건물 밖과 없는 층은 K_BLOCKED
+cand_patches(state, cand) -> np.ndarray      # (SEL_K, HEIGHT_MAX, 13, 13) uint8, 빈 칸은 모두 0
+class PatchPredictor(nn.Module):             # EXP-06 patch와 같은 구조. forward(feats21, patch_onehot) -> 예측 이득
+load_predictor(path) -> PatchPredictor       # eval 모드, 가중치 고정
+predict_gain(model, cand, state, vec) -> np.ndarray   # (n,) 예측 이득, 후보 n개
+train_predictor(data, *, seed) -> PatchPredictor      # EXP-06의 학습 방법 그대로
+collect_data(*, data_seed, episodes, ...) -> data     # EXP-06의 collect 그대로 (hl_first_b, 학습 seed 건물)
+
+# mapsel.py (dev1)
+class MapSelectEnv(SelectEnv):               # 관측만 다르다. 인자는 SelectEnv와 같다
+    observation_space = Dict({"feat": Box(-inf, inf, (SEL_OBS_DIM,), float32),
+                              "patch": Box(0, 2, (SEL_K, HEIGHT_MAX, 13, 13), uint8)})
+class MapPolicyNet(MaskableActorCriticPolicy) # 결정 26 2.3: 고정 예측기 + 잔차(마지막 층 0 시작) + 가치
+class MapSelectPolicy:                       # contract.Policy. __init__(model, *, deterministic=True, redecide)
+```
+
+- **후보, 마스크, 다시 결정:** 12c와 같다 (`candidates(k=SEL_K, shield=True)`, `sel_mask`, 규칙 B). 귀환 성공률은 구조상 1.00이다.
+- **관측:** `"feat"`는 12c의 216개 그대로, `"patch"`는 후보마다 `patch_at(known, 후보 칸)`. 조각의 형식(uint8, 전송 방식)은 dev1이 속도에 맞게 바꿔도 된다. 바꾸면 이 절을 고쳐 달라고 알린다.
+- **점수 (결정 26 2.3):** logit_i = k × (예측 이득_i ÷ P_i) ÷ max_j(예측 이득_j ÷ P_j) + 잔차_i. 잔차는 [예측기의 후보 인코딩, 문맥(평균·최댓값), 벡터]에서, 마지막 층 0 시작. 가치는 [문맥, 벡터] → 1. 예측기 가중치는 PPO 동안 고정. k는 0%를 확률적으로 굴릴 때 가장 높은 후보의 확률이 평균 약 0.9가 되게 정해 `meta.json`에 적는다.
+- **요구 성질 (시험):** 후보 순서를 바꾸면 logit도 같은 순서로 바뀐다. 0% 체크포인트의 결정적 선택이 `pred_patch`와 95% 이상 같다 (동점 제외). `MapSelectEnv`와 `run_episode(env, MapSelectPolicy(model))`의 행동열이 같다. 25% 체크포인트에서 `--resume`이 된다.
+- **학습:** `train(..., kind="map", predictor=<경로>)`, `train_ppo.py --kind map --predictor <경로>`. 가치 사전 학습(0% 정책으로 학습 seed 건물 500판 이상, 남은 보상 합 회귀) → 0% 체크포인트 → `MaskablePPO` (결정 25 2.4 설정). 4단계만, `--stage-levels 4:0.125:0.75`, `--redecide B`.
+- **예측기 파일:** seed 0은 `outputs/exp/exp06_map-patch-gain-prediction/models/patch.pt` (EXP-06 그대로). seed 1·2는 `outputs/models/gainpred_s1/patch.pt`, `outputs/models/gainpred_s2/patch.pt` (자료 seed와 학습 seed를 바꿔 새로 학습, 자료·meta 함께 추적).
+- **`load_policy`:** 관측이 `Dict`이고 `"patch"`가 있으면 `MapSelectPolicy`, `(SEL_OBS_DIM,)`이면 `SelectPolicy`, `(HL_OBS_DIM,)`이면 `HLPolicy`, 그 밖은 기본 행동 정책. 예측기 경로와 `redecide`는 체크포인트 옆 json이나 run의 `meta.json`에서 읽는다 (예측기 가중치를 모델 안에 저장해도 된다).
+
 ## 13. 화면 (`render.py`, `record.py`, `plots.py`, `viewer.py`, dev3) — 확정
 
 ```python
