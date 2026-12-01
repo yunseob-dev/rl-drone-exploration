@@ -132,7 +132,7 @@ class EpisodeRecord:      # 평가 기록 CSV의 한 줄
     floor_cells: int
     home_dist_end: int        # 판이 끝났을 때의 귀환 거리
     returning_at_end: bool | None   # 실패한 판만: dist_home[-1] < dist_home[max(0, len - 6)]. 성공한 판은 None
-    neg_margin_step: int | None     # 귀환 여유(배터리 − 귀환 거리)가 처음 음수가 된 걸음. 없으면 None
+    neg_margin_step: int | None     # 귀환 여유(배터리 − 귀환 거리)가 처음 음수가 된 걸음. 없으면 None. 귀환 거리는 환경의 dist_home(본 지도)이라, 실제 지도로 귀환을 판단하는 oracle은 돌아와도 None이 아닐 수 있다
     mean_z: float             # 머문 높이의 평균. 출발 칸을 포함한 trace.cells 전체의 z 평균
     decide_ms: float
     actions: list[int]        # CSV에는 JSON 문자열로. 장면은 이것을 다시 굴려 만든다
