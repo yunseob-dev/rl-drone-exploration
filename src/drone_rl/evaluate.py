@@ -19,8 +19,8 @@ from .rollout import run_episode
 
 __all__ = [
     "RULE_METHODS", "TIE_EPS", "buildings", "evaluate", "load_records", "make_policy", "paired_verdict",
-    "parse_battery", "parse_building_spec", "parse_family", "parse_policy_spec", "save_records", "sign_test_p",
-    "summarize", "to_record",
+    "parse_battery", "parse_building_spec", "parse_family", "parse_policy_spec", "run_batch", "save_batch",
+    "save_records", "sign_test_p", "summarize", "to_record",
 ]
 
 RULE_METHODS = ("random", "nearest", "gain", "gainlos", "oracle")
@@ -137,34 +137,76 @@ def to_record(trace: EpisodeTrace, *, method: str, run: str, pct: int | None, fa
     )
 
 
+def _roll_building(job: tuple) -> list[EpisodeRecord]:
+    """Every rep of one building: the unit of work of run_batch (picklable, one per worker task)."""
+    policy_spec, family, k, seed, battery_spec, reps, sensor_radius = job
+    method, run, pct = parse_policy_spec(policy_spec)
+    radius = c.SENSOR_RADIUS if sensor_radius is None else int(sensor_radius)
+    env = _make_env(method == "ppo+shield", sensor_radius)
+    policy = None if method == "random" else make_policy(policy_spec, sensor_radius=sensor_radius)
+    building = _stage_building(k, seed)
+    battery, level = parse_battery(battery_spec, building)
+    out = []
+    for rep in range(reps):
+        if method == "random":
+            policy = make_policy(policy_spec, seed=building.seed * 1000 + rep, sensor_radius=sensor_radius)
+        trace = run_episode(env, policy, building, battery)
+        out.append(to_record(trace, method=method, run=run or method, pct=pct, family=family, level=level, rep=rep,
+                             sensor_radius=radius))
+    return out
+
+
+def run_batch(policy_spec: str, family: str, seedset: str, battery_spec: str, *, reps: int = 1,
+              sensor_radius: int | None = None, workers: int = 1) -> list[EpisodeRecord]:
+    """The records of evaluate(...) without saving them, optionally split by building over `workers` processes.
+
+    Every building is rolled the same way whatever the number of workers (policies keep no state across episodes,
+    `random` is seeded per episode), and the records come back in (seed, rep) order, so the result is the same
+    as with one process except for the timing column decide_ms.
+    """
+    parse_policy_spec(policy_spec)
+    if reps < 1:
+        raise ValueError(f"reps must be >= 1, got {reps}")
+    if workers < 1:
+        raise ValueError(f"workers must be >= 1, got {workers}")
+    k = parse_family(family)
+    if seedset not in c.SEED_SETS:
+        raise ValueError(f"unknown seed set {seedset!r}")
+    jobs = [(policy_spec, family, k, s, battery_spec, reps, sensor_radius) for s in sorted(c.SEED_SETS[seedset])]
+    if workers == 1:
+        chunks = [_roll_building(j) for j in jobs]
+    else:
+        import multiprocessing as mp
+
+        with mp.get_context("fork").Pool(workers) as pool:  # fork: workers inherit the parent's modules as they are
+            chunks = pool.map(_roll_building, jobs, chunksize=1)
+    return [r for chunk in chunks for r in chunk]
+
+
 def evaluate(policy_spec: str, family: str, seedset: str, battery_spec: str, *, reps: int = 1,
              name: str | None = None, sensor_radius: int | None = None) -> list[EpisodeRecord]:
     """Roll `policy_spec` `reps` times on every building of (family, seedset); save and return one record each.
 
-    `random` gets a new policy per episode, seeded building.seed * 1000 + rep; every other policy is built once.
-    `sensor_radius` goes to both the environment and the policy (measurements only). The records go to
-    eval_records_path(name) with a meta.json (contract.write_run_meta) beside them.
+    `random` gets a new policy per episode, seeded building.seed * 1000 + rep; every other policy is built once
+    per building (the same thing: policies keep no state across episodes). `sensor_radius` goes to both the
+    environment and the policy (measurements only). The records go to eval_records_path(name) with a meta.json
+    (contract.write_run_meta) beside them.
     """
+    records = run_batch(policy_spec, family, seedset, battery_spec, reps=reps, sensor_radius=sensor_radius)
+    save_batch(records, policy_spec, family, seedset, battery_spec, reps=reps, name=name, sensor_radius=sensor_radius)
+    return records
+
+
+def save_batch(records: list[EpisodeRecord], policy_spec: str, family: str, seedset: str, battery_spec: str, *,
+               reps: int = 1, name: str | None = None, sensor_radius: int | None = None, **meta) -> str:
+    """Save the records of one batch under `name` (default record_name(...)) with its meta.json; return the name."""
     method, run, pct = parse_policy_spec(policy_spec)
-    if reps < 1:
-        raise ValueError(f"reps must be >= 1, got {reps}")
     name = name or c.record_name(method, run, family, seedset, battery_spec, pct=pct, sensor_radius=sensor_radius)
     radius = c.SENSOR_RADIUS if sensor_radius is None else int(sensor_radius)
-    env = _make_env(method == "ppo+shield", sensor_radius)
-    policy = None if method == "random" else make_policy(policy_spec, sensor_radius=sensor_radius)
-    records = []
-    for building in buildings(family, seedset):
-        battery, level = parse_battery(battery_spec, building)
-        for rep in range(reps):
-            if method == "random":
-                policy = make_policy(policy_spec, seed=building.seed * 1000 + rep, sensor_radius=sensor_radius)
-            trace = run_episode(env, policy, building, battery)
-            records.append(to_record(trace, method=method, run=run or method, pct=pct, family=family,
-                                     level=level, rep=rep, sensor_radius=radius))
     path = save_records(records, name)
     c.write_run_meta(path.parent, policy=policy_spec, family=family, seedset=seedset, battery=battery_spec, reps=reps,
-                     sensor_radius=radius, name=name)
-    return records
+                     sensor_radius=radius, name=name, **meta)
+    return name
 
 
 def save_records(records: list[EpisodeRecord], name: str) -> Path:

@@ -36,7 +36,7 @@
 | `LINTEL_DEPTH` | 2 | **확정** (`EXP-01`) | 문 위 벽이 천장에서 내려오는 칸 수. 0이면 문 위 벽이 없다 |
 | `BEAM_DEPTH` | 2 | **확정** (`EXP-01`) | 보가 천장에서 내려오는 칸 수. 선반은 그 아래 층을 막는다 (6절) |
 | `BATTERY_NORM` | 256.0 | 초안 (`EXP-02` 뒤 확정) | 배터리와 귀환 거리를 나누는 값 |
-| `C_BATTERY` | 0.5 | **임시값** (`EXP-02`에서 잰다) | 기준 배터리 = `C_BATTERY` × 갈 수 있는 바닥 칸 수 |
+| `C_BATTERY` | 0.6247 | **확정** (`EXP-02` 2-4a, 2026-12-01: `stage4` `pre` 200개의 중앙값, 사분위 0.568~0.682) | 기준 배터리 = `C_BATTERY` × 갈 수 있는 바닥 칸 수 |
 | `R_REVEAL` | 10.0 | 초안 | 탐사 보상의 크기. 한 판의 합이 `R_REVEAL` × 탐사율 |
 | `PROMOTE_RETURN_RATE` | 0.8 | 초안 | 승급에 필요한 최근 100판 귀환 성공률 |
 | `PROMOTE_COVERAGE` | `{1: 0.3, 2: 0.3, 3: 0.3}` | **임시값** (`EXP-02` 뒤 채운다) | 승급에 필요한 최근 100판 유효 탐사율 평균. 단계별. 값 = 그 단계 학습 배터리 구간에서 잰 `nearest` 유효 탐사율 평균 × 0.7 (`EXP-02`, `problem-scope`의 "커리큘럼") |
@@ -452,6 +452,7 @@ sign_test_p(n_pos, n_neg) -> float      # 양쪽 꼬리 정확 이항 검정
 
 - `evaluate`: `buildings(family, seedset)`의 건물마다, `reps`번씩 굴려 판마다 한 줄을 낸다. 굴린 기록을 `save_records(records, name)`로 저장하고 돌려준다. `name=None`이면 `record_name(...)`으로 짓는다. `sensor_radius`는 환경과 정책에 함께 넘긴다 (측정 전용).
 - 환경은 `DroneExploreEnv(shield=(정책이 ppo+shield인가), sensor_radius=...)` 하나를 만들어 판마다 `reset(options=...)`으로 쓴다.
+- `run_batch(policy_spec, family, seedset, battery_spec, *, reps=1, sensor_radius=None, workers=1) -> list[EpisodeRecord]`: 건물 단위로 프로세스 `workers`개에 나눠 굴리고 `(seed, rep)` 순서로 모은다. `workers`가 달라도 기록은 `decide_ms` 말고 같다. `save_batch(records, name, **meta)`는 기록과 `meta.json`을 쓴다. `evaluate`는 이 둘로 만든다.
 - **정책을 만드는 때**: `random`은 판마다 `make_policy(spec, seed=building.seed * 1000 + rep)`로 새로 만든다. 나머지(결정적 규칙, `ppo`)는 `evaluate` 호출마다 한 번 만든다. 정책은 판 사이에 상태를 들고 가지 않으므로 결과는 같다.
 - `reps`: 같은 건물을 굴리는 횟수. 결정적 방법은 1이다. `random`만 여러 번 굴린다 (`EXP-02`는 5).
 - `summarize`의 키는 `contract.SUMMARY_KEYS`다: 판 수, 돌아온 판 수, 귀환 성공률과 95% 신뢰구간(Wilson), 유효 탐사율 평균, 탐사율 평균, 돌아온 판만의 탐사율 평균, 걸음 수의 중앙값(모든 판), 남은 배터리의 중앙값(돌아온 판만), 실패 내역(`returning_at_end`가 `True`인 판 = 돌아오다 모자람, `False` = 탐사하다 끊김). 돌아온 판이 없으면 돌아온 판만의 값은 `None`이다.
