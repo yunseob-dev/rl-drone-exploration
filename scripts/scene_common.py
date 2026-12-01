@@ -1,0 +1,179 @@
+"""Shared parts of the scene scripts (scripts/scene*.py). Owned by drone-dev3.
+
+Rules for choosing a scene's building come from docs/research/00.Background/video-plan.md ("장면 건물을 고르는
+규칙"). Scenes are not measurements: they never use the eval seeds. Episodes from records are replayed with
+rollout.replay(..., expect=record); a mismatch raises ValueError and the script stops (tell drone-orch).
+
+Every scene script has --fake: it builds stand-in records from training-range buildings with rule-based methods
+and writes under scene_dir("dev3_check")/<scene>/ only. Real scenes are written only from a clean checkout.
+"""
+from __future__ import annotations
+
+import json
+import statistics
+import sys
+from pathlib import Path
+
+from drone_rl import contract as c
+from drone_rl.env import DroneExploreEnv
+from drone_rl.evaluate import (load_records, make_policy, parse_battery, parse_building_spec, parse_policy_spec,
+                               to_record)
+from drone_rl.rollout import replay, run_episode
+
+FAMILY = "stage4"
+TIGHT_DEFAULT = "L0.5"  # video-plan.md: until EXP-03 fixes the tight level, scenes use L0.5 and are remade later
+SCENE_SEEDSET = "val"  # scenes 1-4 use the smallest validation seed
+HYP_SEEDSET = "hyp"
+FAKE_SEEDS = tuple(range(100, 104))  # training-range seeds for --fake stand-in records
+FAKE_TAG = "FAKE"
+TIE_DIGITS = 12  # distances equal to 1e-12 are a tie (the tie tolerance of paired_verdict)
+
+
+# --- Choosing (pure functions, tested in tests/test_scene_common.py).
+
+def median_of(values) -> float:
+    """Median; with an even count the mean of the middle two (statistics.median)."""
+    return float(statistics.median(values))
+
+
+def closest_to_median(by_seed: dict[int, float]) -> tuple[int, float]:
+    """(seed, median): the seed whose value is closest to the median of all values; ties -> smaller seed.
+
+    Distances are compared rounded to TIE_DIGITS decimals so that float noise does not break a tie.
+    """
+    if not by_seed:
+        raise ValueError("nothing to choose from")
+    med = median_of(by_seed.values())
+    seed = min(by_seed, key=lambda s: (round(abs(by_seed[s] - med), TIE_DIGITS), s))
+    return seed, med
+
+
+def smallest_seed(seeds) -> int | None:
+    seeds = sorted(seeds)
+    return seeds[0] if seeds else None
+
+
+def turn_back_step(dist_home) -> int:
+    """The first step after which the return distance never grows again until the end (video-plan.md, scene 6)."""
+    t = len(dist_home) - 1
+    while t > 0 and dist_home[t - 1] >= dist_home[t]:
+        t -= 1
+    return t
+
+
+def middle_level(stage_k: int) -> float:
+    lo, hi = c.stage(stage_k)["levels"]
+    return (lo + hi) / 2
+
+
+def level_spec(level: float) -> str:
+    return f"L{level:g}"
+
+
+def level_of(spec: str) -> float:
+    return float(spec[1:])
+
+
+# --- Records and episodes.
+
+def method_of(spec: str) -> str:
+    return parse_policy_spec(spec)[0]
+
+
+def records_for(spec: str, battery: str, *, family: str = FAMILY, seedset: str = HYP_SEEDSET) -> list[c.EpisodeRecord]:
+    method, run, pct = parse_policy_spec(spec)
+    return load_records(c.record_name(method, run or method, family, seedset, battery, pct=pct))
+
+
+def replay_record(rec: c.EpisodeRecord) -> c.EpisodeTrace:
+    """The episode of one record, replayed and checked against it (ValueError when they differ)."""
+    building = parse_building_spec(f"{rec.family}:{rec.seed}")
+    radius = None if rec.sensor_radius == c.SENSOR_RADIUS else rec.sensor_radius
+    env = DroneExploreEnv(shield=(rec.method == "ppo+shield"), sensor_radius=radius)
+    return replay(env, building, rec.battery0, rec.actions, expect=rec)
+
+
+def run_spec(policy: str, building_spec: str, battery: str, *, seed: int = 0) -> c.EpisodeTrace:
+    """One fresh episode (scenes 1-4, which have no records)."""
+    building = parse_building_spec(building_spec)
+    bat, _ = parse_battery(battery, building)
+    env = DroneExploreEnv(shield=(method_of(policy) == "ppo+shield"))
+    return run_episode(env, make_policy(policy, seed), building, bat)
+
+
+def fake_records(method: str, battery: str, *, seeds=FAKE_SEEDS, as_method: str | None = None) -> list[c.EpisodeRecord]:
+    """Stand-in records from rule-based `method` on training-range stage-4 buildings (for --fake only).
+
+    as_method relabels them (e.g. "ppo" for a policy stand-in); run then says which rule they came from.
+    """
+    env = DroneExploreEnv()
+    out = []
+    for s in seeds:
+        building = parse_building_spec(f"{FAMILY}:{s}")
+        bat, level = parse_battery(battery, building)
+        tr = run_episode(env, make_policy(method, seed=s * 1000), building, bat)
+        rec = to_record(tr, method=method, run=method, pct=None, family=FAMILY, level=level, rep=0,
+                        sensor_radius=c.SENSOR_RADIUS)
+        if as_method is not None:
+            rec.method, rec.run, rec.pct = as_method, f"{FAKE_TAG}:{method}", (100 if as_method.startswith("ppo") else None)
+        out.append(rec)
+    return out
+
+
+def fake_failure_records(battery: str, *, seeds=FAKE_SEEDS) -> list[c.EpisodeRecord]:
+    """Stand-in policy records that can fail: rollout.random_policy has no return rule (for --fake only)."""
+    from drone_rl.rollout import random_policy
+
+    env = DroneExploreEnv()
+    out = []
+    for s in seeds:
+        building = parse_building_spec(f"{FAMILY}:{s}")
+        bat, level = parse_battery(battery, building)
+        tr = run_episode(env, random_policy(s), building, bat)
+        rec = to_record(tr, method="ppo", run=f"{FAKE_TAG}:random_policy", pct=100, family=FAMILY, level=level,
+                        rep=0, sensor_radius=c.SENSOR_RADIUS)
+        out.append(rec)
+    return out
+
+
+# --- Output.
+
+def is_dirty() -> bool:
+    return bool(c.run_meta()["dirty"])
+
+
+def out_dir(scene: str, *, fake: bool) -> Path:
+    """scene_dir(scene) for real scenes (clean checkout only); scene_dir("dev3_check")/scene for --fake."""
+    if fake:
+        path = c.scene_dir("dev3_check") / scene
+    elif is_dirty():
+        sys.exit(f"{scene}: the checkout has uncommitted code changes; commit first (a dirty scene is not used)")
+    else:
+        path = c.scene_dir(scene)
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def write_selection(directory: Path, *, rule: str, chosen: dict, n_match: int | None = None,
+                    n_total: int | None = None, fake: bool = False, **extra) -> Path:
+    """selection.json: the rule, what it chose, and how many of how many matched it."""
+    directory.mkdir(parents=True, exist_ok=True)
+    data = {"rule": rule, "chosen": chosen, "n_match": n_match, "n_total": n_total, "fake": fake, **extra}
+    path = directory / "selection.json"
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2, default=str) + "\n", encoding="utf-8")
+    return path
+
+
+def finish(directory: Path, *, fake: bool, **extra) -> None:
+    c.write_run_meta(directory, fake=fake, **extra)
+    print(directory)
+
+
+def tag(title: str, fake: bool) -> str:
+    return f"{FAKE_TAG}  {title}" if fake else title
+
+
+def add_common_args(ap) -> None:
+    ap.add_argument("--fake", action="store_true",
+                    help="stand-in data from rule-based methods; writes under scene_dir('dev3_check') only")
+    ap.add_argument("--battery", default=TIGHT_DEFAULT, help="tight battery level (EXP-03); default L0.5")
