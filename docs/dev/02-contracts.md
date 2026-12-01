@@ -475,10 +475,10 @@ sign_test_p(n_pos, n_neg) -> float      # 양쪽 꼬리 정확 이항 검정
 class SmallCNN(BaseFeaturesExtractor): ...                 # map (MAP_CHANNELS, 21, 21) + vec (8,) -> 128
 train(run, *, stages=(1, 2, 3, 4), total_steps, seed=0, n_envs=4, vec_env="dummy", on_checkpoint=None, resume=False, meta_extra=None,
       landing_bonus=0.0, outage_keep=0.0, init_from=None, **model_overrides) -> None
-load_policy(path) -> Policy                                # 결정적 정책. SB3 import는 이 파일 안에서만
+load_policy(path, *, deterministic=True) -> Policy         # 기본은 결정적 정책. SB3 import는 이 파일 안에서만
 ```
 
-- `load_policy`가 돌려주는 정책은 `policy(obs, mask, state)`에서 **넘겨받은 `mask`를** `model.predict(obs, action_masks=mask, deterministic=True)`에 넘긴다. 마스크를 무시하면 `ppo+shield`에서 막힌 행동이 나와 환경이 `ValueError`를 낸다.
+- `load_policy`가 돌려주는 정책은 `policy(obs, mask, state)`에서 **넘겨받은 `mask`를** `model.predict(obs, action_masks=mask, deterministic=deterministic)`에 넘긴다. `deterministic=False`는 진단용이다 (`eval_policy.py --stochastic`, 기록은 `outputs/eval_diag/stochastic/`). 판정과 관문 측정은 결정적 정책으로만 한다. 마스크를 무시하면 `ppo+shield`에서 막힌 행동이 나와 환경이 `ValueError`를 낸다.
 
 - `init_from="<run>:<pct>"`면 그 체크포인트 모델과 `ckpt_p<pct>.json`의 단계·승급 창에서 시작하고, 새 run의 step은 0부터 센다 (0% 체크포인트 = 불러온 모델). `landing_bonus`, `outage_keep`은 학습 환경에 넘긴다. 셋 다 `meta.json`에 기록한다. `load_policy`는 torch 스레드를 1개로 둔다.
 - `resume=True`면 마지막 체크포인트(모델과 그 옆의 `ckpt_p<pct>.json`: step, 단계, 승급 창, 판 수, 걸린 시간)에서 이어 돌린다. 그 뒤에 쓴 `train.csv` 줄은 지우고 `meta_resume_p<pct>.json`을 남긴다. 환경은 `seed + step`으로 다시 seed한다 (재현되지만 끊김 없이 돈 학습과 같지는 않다). 학습 처리량은 컨테이너 CPU 4개에서 약 310~420 step/초였고 `DummyVecEnv`가 `SubprocVecEnv`보다 빨랐다 (dev1 측정, 2026-12-01).
