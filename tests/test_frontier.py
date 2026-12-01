@@ -675,3 +675,43 @@ def test_hl_first_rule_b_redecides_after_reveals_and_keeps_no_state():
     assert again.actions == tb.actions
     with pytest.raises(ValueError):
         f.HLFirst("C")
+
+
+class LegacyHLFirst:
+    """HLFirst as measured in EXP-05 stage 0 (747a2cd), on the 12b controller with rule B judged outside it."""
+
+    needs_truth = False
+
+    def __init__(self, redecide):
+        from drone_rl.macro import MacroController
+
+        self.redecide, self.macro, self.table = redecide, MacroController(), sensor.ray_table(c.SENSOR_RADIUS)
+
+    def __call__(self, obs, mask, state):
+        if state.steps == 0:
+            self.macro.reset()
+        need = self.macro.needs_decision(state) or (
+            self.redecide == "B" and self.macro.mode == "cand" and f.revealed_last_step(state))
+        if need:
+            cand = f.candidates(state, k=c.SEL_K, table=self.table, shield=True)
+            if len(cand.cells):
+                self.macro.start(0, f.Candidates(*(a[:1] for a in (cand.cells, cand.p, cand.h, cand.los_gain,
+                                                                    cand.ball_gain))))
+            else:
+                self.macro.start(c.A_RETURN, cand)
+        return self.macro.next_action(state)
+
+
+@pytest.mark.parametrize("rule", ["A", "B"])
+@pytest.mark.parametrize("k,seeds", [(2, (100, 101)), pytest.param(4, (100,), marks=pytest.mark.slow)])
+def test_hl_first_on_the_shared_controller_matches_the_measured_version(rule, k, seeds):
+    """Switching to MacroController(n_cand=SEL_K, redecide) must not change a single action (stage 0 stays valid)."""
+    from drone_rl.building import stage_building
+
+    for seed in seeds:  # training seeds
+        b = stage_building(k, seed)
+        for level in (0.125, 0.25, 0.375):
+            battery = c.battery_for(b, level)
+            new = run_episode(DroneExploreEnv(), f.HLFirst(rule), b, battery)
+            old = run_episode(DroneExploreEnv(), LegacyHLFirst(rule), b, battery)
+            assert new.actions == old.actions, (k, seed, level)
