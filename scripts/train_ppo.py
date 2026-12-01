@@ -61,9 +61,12 @@ def main():
     ap.add_argument("--landing-bonus", type=float, default=0.0, help="training-only reward variant (decision 22)")
     ap.add_argument("--outage-keep", type=float, default=0.0, help="training-only reward variant (decision 22)")
     ap.add_argument("--init-from", help="<run>:<pct>: start from that checkpoint's model, stage and window")
-    ap.add_argument("--kind", choices=("cnn", "hl", "sel"), default="cnn",
-                    help="primitive CNN, high-level policy (12b) or selection-only policy (12c)")
+    ap.add_argument("--kind", choices=("cnn", "hl", "sel", "map"), default="cnn",
+                    help="primitive CNN, high-level (12b), selection-only (12c) or map-patch policy (12d)")
     ap.add_argument("--redecide", choices=("A", "B"), default="A", help="kind sel only: re-decision rule (12c)")
+    ap.add_argument("--predictor", help="kind map only: path of the gain predictor (12d)")
+    ap.add_argument("--map-workers", type=int, default=1, help="kind map only: processes collecting 0 %% episodes")
+    ap.add_argument("--zero-only", action="store_true", help="kind map only: stop after the 0 %% checkpoint")
     ap.add_argument("--imitation-workers", type=int, default=1,
                     help="kind sel only: processes collecting the imitation episodes (1 = one process)")
     ap.add_argument("--stage-levels", nargs="+", default=[], metavar="K:LO:HI",
@@ -73,7 +76,8 @@ def main():
           vec_env=args.vec_env, on_checkpoint=git_checkpoint if args.git_push else None, resume=args.resume,
           landing_bonus=args.landing_bonus, outage_keep=args.outage_keep, init_from=args.init_from, kind=args.kind,
           stage_levels=_parse_levels(args.stage_levels), redecide=args.redecide,
-          imitation={"workers": args.imitation_workers},
+          imitation={"workers": args.imitation_workers}, predictor=args.predictor,
+          map_pretrain={"workers": args.map_workers}, zero_only=args.zero_only,
           **({} if args.ent_coef is None else {"ent_coef": args.ent_coef}))
 
 

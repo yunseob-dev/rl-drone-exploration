@@ -43,6 +43,10 @@ SEL_SETTINGS = dict(gamma=1.0, n_steps=256, batch_size=256, n_epochs=5, ent_coef
                     target_kl=0.02)
 IMITATION = dict(episodes=2000, epochs=30, batch_size=256, learning_rate=1e-3, smoothing=0.1, value_coef=0.5,
                  workers=1)  # workers > 1: episodes collected in that many processes (collect_first_parallel)
+# Map-patch policy (decision 26, 12d) value pretraining, DRAFT (dev1's details): 0 % rule episodes, a share of the
+# decisions kept for the value regression (memory), k chosen so the top candidate's probability averages K_TARGET.
+MAP_PRETRAIN = dict(episodes=500, sample_p=0.3, epochs=20, batch_size=256, learning_rate=1e-3, workers=1)
+K_TARGET = 0.9
 
 
 class SmallCNN(BaseFeaturesExtractor):
@@ -187,6 +191,9 @@ def _make_env(k: int, kind: str = "cnn", redecide: str = "A", **env_kwargs) -> C
         if kind == "sel":
             from .select import SelectEnv
             return SelectEnv(sampler, redecide=redecide, **env_kwargs)
+        if kind == "map":
+            from .mapsel import MapSelectEnv
+            return MapSelectEnv(sampler, redecide=redecide, **env_kwargs)
         if kind == "hl":
             from .macro import HighLevelEnv
             return HighLevelEnv(sampler, **env_kwargs)
@@ -316,11 +323,131 @@ def imitate(model, data, *, epochs: int, batch_size: int, learning_rate: float, 
                                                  smoothing=smoothing, value_coef=value_coef, optimizer="Adam")}
 
 
+def make_map_model(env, seed: int = 0, *, predictor: str, k: float, **overrides) -> MaskablePPO:
+    """MaskablePPO over mapsel.MapPolicyNet (frozen predictor + zero-started residual + value), SEL_SETTINGS."""
+    from .mapsel import MapPolicyNet
+
+    kw = dict(SEL_SETTINGS, seed=seed, device="cpu", verbose=0, policy_kwargs=dict(predictor_path=str(predictor),
+                                                                                    k=float(k)))
+    kw.update(overrides)
+    return MaskablePPO(MapPolicyNet, env, **kw)
+
+
+def _collect_map_chunk(args):
+    n, stage_k, stage_levels, redecide, seed, predictor, sample_p = args
+    from .mapsel import MapSelectEnv, _parts, load_predictor, pred_choice, resolve
+
+    torch.set_num_threads(1)  # one thread per collecting process; more only oversubscribe the CPUs
+    pred = load_predictor(resolve(predictor))
+    env = MapSelectEnv(StageSampler(stage_k, levels=stage_levels), redecide=redecide)
+    rng = np.random.default_rng([seed, 11])
+    feats, patches, rtg, scores, valids, ep_ret = [], [], [], [], [], []
+    for ep in range(n):
+        obs, _ = env.reset(seed=seed if ep == 0 else None)
+        kept, rews = [], []
+        while True:
+            a, _ = pred_choice(pred, obs)
+            m = env.action_masks()
+            if m[0]:
+                f = torch.cat([torch.as_tensor(obs["feat"])[None], torch.as_tensor(obs["patch"])[None].float()
+                               .flatten(1)], dim=1)
+                with torch.no_grad():
+                    sc = _parts(pred, f)[0][0].numpy()
+                scores.append(sc.astype(np.float32))
+                valids.append(m[: c.SEL_K].copy())
+            keep = rng.random() < sample_p
+            if keep:
+                feats.append(obs["feat"])
+                patches.append(obs["patch"])
+            kept.append(keep)
+            obs, r, term, trunc, _ = env.step(a)
+            rews.append(r)
+            if term or trunc:
+                break
+        togo = np.cumsum(rews[::-1])[::-1]
+        rtg.extend(float(t) for t, k_ in zip(togo, kept) if k_)
+        ep_ret.append(float(sum(rews)))
+    return feats, patches, rtg, scores, valids, ep_ret
+
+
+def collect_map(n_episodes: int, stage_k: int, *, stage_levels=None, redecide: str = "B", seed: int = 0,
+                predictor: str, sample_p: float, workers: int = 1):
+    """Roll the 0 % rule (largest predicted gain / P) on training-seed buildings. Returns a dict with the kept
+    decisions' observations and rewards-to-go (value pretraining) and every real decision's normalised scores
+    (choosing k). Worker i uses seed * 100 + i (workers == 1: seed)."""
+    shares = [n_episodes // workers + (1 if i < n_episodes % workers else 0) for i in range(workers)]
+    jobs = [(n, stage_k, stage_levels, redecide, seed if workers == 1 else seed * 100 + i, predictor, sample_p)
+            for i, n in enumerate(shares) if n > 0]
+    if len(jobs) == 1:
+        parts = [_collect_map_chunk(jobs[0])]
+    else:
+        from concurrent.futures import ProcessPoolExecutor
+
+        with ProcessPoolExecutor(len(jobs)) as ex:
+            parts = list(ex.map(_collect_map_chunk, jobs))
+    cat = lambda i, dt: np.array([x for p in parts for x in p[i]], dtype=dt)  # noqa: E731
+    return {"feat": cat(0, np.float32).reshape(-1, c.SEL_OBS_DIM), "patch": cat(1, np.uint8),
+            "rtg": cat(2, np.float32), "scores": cat(3, np.float32).reshape(-1, c.SEL_K),
+            "valid": cat(4, bool).reshape(-1, c.SEL_K), "episode_returns": [x for p in parts for x in p[5]]}
+
+
+def choose_k(scores: np.ndarray, valid: np.ndarray, target: float = K_TARGET) -> tuple[float, float]:
+    """k such that the mean top-candidate probability of softmax(k * score) over the valid slots is `target`
+    (bisection; decisions with one candidate always give 1 and are left out). Returns (k, achieved mean)."""
+    multi = valid.sum(axis=1) > 1
+    s, v = scores[multi], valid[multi]
+
+    def top(k):
+        z = np.where(v, k * s, -np.inf)
+        z = z - z.max(axis=1, keepdims=True)
+        e = np.exp(z)
+        return float((e.max(axis=1) / e.sum(axis=1)).mean())
+
+    lo, hi = 0.0, 1.0
+    while top(hi) < target and hi < 1e4:
+        hi *= 2
+    for _ in range(60):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if top(mid) < target else (lo, mid)
+    return hi, top(hi)
+
+
+def pretrain_value(model, data, *, epochs: int, batch_size: int, learning_rate: float, seed: int = 0) -> dict:
+    """Fit the value head (MapNet.value + value_net) to the rewards-to-go of the 0 % rule; the actor is untouched."""
+    pol = model.policy
+    params = list(pol.mlp_extractor.value.parameters()) + list(pol.value_net.parameters())
+    opt = torch.optim.Adam(params, lr=learning_rate)
+    gen = torch.Generator().manual_seed(seed)
+    feat, patch, g = (torch.as_tensor(data["feat"]), torch.as_tensor(data["patch"]), torch.as_tensor(data["rtg"]))
+    n = len(g)
+
+    def value(idx):
+        obs = {"feat": feat[idx], "patch": patch[idx].float()}
+        return pol.predict_values(obs).squeeze(-1)
+
+    pol.set_training_mode(True)
+    for _ in range(epochs):
+        perm = torch.randperm(n, generator=gen)
+        for i in range(0, n, batch_size):
+            idx = perm[i:i + batch_size]
+            loss = torch.nn.functional.mse_loss(value(idx), g[idx])
+            opt.zero_grad()
+            loss.backward()
+            opt.step()
+    pol.set_training_mode(False)
+    with torch.no_grad():
+        mse = float(np.mean([torch.nn.functional.mse_loss(value(torch.arange(i, min(i + 1024, n))),
+                                                          g[i:i + 1024]).item() for i in range(0, n, 1024)]))
+    return {"samples": int(n), "value_mse": mse, "rtg_var": float(g.var()),
+            "settings": dict(epochs=epochs, batch_size=batch_size, learning_rate=learning_rate, optimizer="Adam")}
+
+
 def train(run: str, *, stages=(1, 2, 3, 4), total_steps: int, seed: int = 0, n_envs: int = 4,
           vec_env: str = "dummy", on_checkpoint=None, resume: bool = False, meta_extra: dict | None = None,
           landing_bonus: float = 0.0, outage_keep: float = 0.0, init_from: str | None = None,
           kind: str = "cnn", stage_levels: dict | None = None, redecide: str = "A",
-          imitation: dict | None = None, **model_overrides) -> None:
+          imitation: dict | None = None, predictor: str | None = None, map_pretrain: dict | None = None,
+          zero_only: bool = False, **model_overrides) -> None:
     """Train `run` through `stages`; checkpoints at CHECKPOINT_PCTS, one log row per rollout.
 
     vec_env ("dummy" | "subproc"), on_checkpoint(run, pct, path) and resume are additions with defaults: the training
@@ -336,6 +463,10 @@ def train(run: str, *, stages=(1, 2, 3, 4), total_steps: int, seed: int = 0, n_e
     kind="sel" (decision 25, 12c) trains the selection-only policy on SelectEnv with the given redecide rule:
     the imitation stage (collect_first + imitate, IMITATION settings, `imitation` overrides) makes the 0 %
     checkpoint, then MaskablePPO continues with SEL_SETTINGS. Use one stage, e.g. stages=(2,).
+    kind="map" (decision 26, 12d) adds the map patches and the frozen gain predictor at `predictor`: the 0 % rule's
+    episodes (collect_map) fix k (choose_k) and pretrain the value (pretrain_value, MAP_PRETRAIN), that model is the
+    0 % checkpoint, then MaskablePPO with SEL_SETTINGS. zero_only stops after the 0 % checkpoint (gate 1); the
+    same command with resume=True later continues from it.
     resume=True continues from the latest checkpoint of `run` (model, curriculum stage and window, episode count);
     rows of train.csv written after that checkpoint are dropped. The environments are reseeded with
     seed + checkpoint step, so a resumed run is reproducible but not identical to an uninterrupted one.
@@ -347,23 +478,27 @@ def train(run: str, *, stages=(1, 2, 3, 4), total_steps: int, seed: int = 0, n_e
     log.parent.mkdir(parents=True, exist_ok=True)
     args = dict(run=run, stages=list(stages), total_steps=total_steps, seed=seed, n_envs=n_envs, vec_env=vec_env,
                 torch_threads=TORCH_THREADS,
-                kind=kind, redecide=redecide if kind == "sel" else None,
-                settings={**(dict(SEL_SETTINGS) if kind == "sel" else
+                kind=kind, redecide=redecide if kind in ("sel", "map") else None, predictor=predictor,
+                settings={**(dict(SEL_SETTINGS) if kind in ("sel", "map") else
                              dict(HL_SETTINGS, net_arch=HL_NET_ARCH) if kind == "hl" else
                              dict(gamma=GAMMA, n_steps=N_STEPS, batch_size=BATCH_SIZE, n_epochs=N_EPOCHS,
                                   ent_coef=ENT_COEF)), **model_overrides},
                 landing_bonus=landing_bonus, outage_keep=outage_keep, init_from=init_from,
                 stage_levels={str(k): list(v) for k, v in (stage_levels or {}).items()} or None,
                 **(meta_extra or {}))
-    if kind not in ("cnn", "hl", "sel"):
-        raise ValueError(f"kind must be 'cnn', 'hl' or 'sel', got {kind!r}")
+    if kind not in ("cnn", "hl", "sel", "map"):
+        raise ValueError(f"kind must be 'cnn', 'hl', 'sel' or 'map', got {kind!r}")
     env_kwargs = dict(kind=kind, landing_bonus=landing_bonus, outage_keep=outage_keep, stage_levels=stage_levels)
     extra_state = {}
-    if kind == "sel":
+    if kind in ("sel", "map"):
         if redecide not in c.SEL_REDECIDE:
             raise ValueError(f"redecide must be one of {c.SEL_REDECIDE}")
         env_kwargs["redecide"] = redecide
-        extra_state = {"kind": "sel", "redecide": redecide}
+        extra_state = {"kind": kind, "redecide": redecide}
+    if kind == "map":
+        if not predictor:
+            raise ValueError("kind='map' needs predictor=<path to the gain predictor>")
+        extra_state["predictor"] = str(predictor)
     found = _latest_checkpoint(run) if resume else None
     if resume and found is None:
         raise FileNotFoundError(f"no checkpoint with a state file to resume {run} from")
@@ -412,12 +547,41 @@ def train(run: str, *, stages=(1, 2, 3, 4), total_steps: int, seed: int = 0, n_e
             meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=2, default=str) + "\n")
             print(f"[{run}] imitation: {stats['decisions']} decisions from {n_ep} episodes, "
                   f"accuracy(first) {stats['accuracy_first']:.4f}, {stats['seconds']:.0f} s", flush=True)
+        elif kind == "map":
+            pre = {**MAP_PRETRAIN, **(map_pretrain or {})}
+            t0 = time.perf_counter()
+            data = collect_map(int(pre["episodes"]), cur.stage, stage_levels=stage_levels, redecide=redecide,
+                               seed=seed, predictor=predictor, sample_p=float(pre["sample_p"]),
+                               workers=int(pre["workers"]))
+            t_collect = time.perf_counter() - t0
+            k, top = choose_k(data["scores"], data["valid"])
+            model = make_map_model(venv, seed=seed, predictor=predictor, k=k, **model_overrides)
+            stats = pretrain_value(model, data, epochs=int(pre["epochs"]), batch_size=int(pre["batch_size"]),
+                                   learning_rate=float(pre["learning_rate"]), seed=seed)
+            stats.update(k=k, k_target=K_TARGET, k_achieved_top_prob=top, episodes=int(pre["episodes"]),
+                         sample_p=float(pre["sample_p"]), collect_workers=int(pre["workers"]),
+                         real_decisions=int(len(data["scores"])),
+                         mean_episode_return=float(np.mean(data["episode_returns"])),
+                         collect_seconds=t_collect, seconds=time.perf_counter() - t0)
+            extra_state["k"] = k
+            meta_path = log.parent / "meta.json"
+            meta = json.loads(meta_path.read_text())
+            meta["map_pretrain"] = stats
+            meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=2, default=str) + "\n")
+            print(f"[{run}] map pretrain: {len(data['scores'])} decisions from {pre['episodes']} episodes, "
+                  f"k {k:.3f} (top prob {top:.3f}), value mse {stats['value_mse']:.3f}, {stats['seconds']:.0f} s",
+                  flush=True)
+            del data
         else:
             model = (make_hl_model if kind == "hl" else make_model)(venv, seed=seed, **model_overrides)
         _save(model, run, 0, on_checkpoint, {**extra_state, "num_timesteps": 0, "stage_idx": cur.idx,
                                              "stages": list(stages), "window": [list(w) for w in cur.window],
                                              "episodes": 0, "elapsed": 0.0})
         cb = _TrainCallback(run, cur, total_steps, on_checkpoint, extra_state=extra_state)
+        if zero_only:
+            venv.close()
+            print(f"[{run}] stopped after the 0 % checkpoint (zero_only)", flush=True)
+            return
     else:
         pct, st = found
         if tuple(st["stages"]) != stages:
@@ -483,6 +647,9 @@ def load_policy(path, *, deterministic: bool = True, shield: bool = False) -> c.
     from torch's global generator, which the caller seeds). Evaluation and verdicts always use the default."""
     torch.set_num_threads(1)  # evaluation runs one episode at a time; more threads only fight each other
     model = MaskablePPO.load(str(path), device="cpu")
+    if isinstance(model.observation_space, spaces.Dict) and "patch" in model.observation_space.spaces:
+        from .mapsel import MapSelectPolicy
+        return MapSelectPolicy(model, deterministic=deterministic, redecide=_redecide_of(path))
     if tuple(model.observation_space.shape or ()) == (c.SEL_OBS_DIM,):
         from .select import SelectPolicy
         return SelectPolicy(model, deterministic=deterministic, redecide=_redecide_of(path))
