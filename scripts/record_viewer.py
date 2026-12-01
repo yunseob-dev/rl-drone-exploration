@@ -113,7 +113,7 @@ def episode(args):
         "policy": args.policy, "building": args.building, "battery": args.battery}
 
 
-def main(argv=None) -> list[np.ndarray]:
+def parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--policy")
     ap.add_argument("--building")
@@ -136,14 +136,34 @@ def main(argv=None) -> list[np.ndarray]:
     ap.add_argument("--gif-width", type=int, default=480)
     ap.add_argument("--stills", default="", help="comma-separated drone steps saved as PNG (e.g. 0,70,last)")
     ap.add_argument("--fake", action="store_true", help="mark the output as made from stand-in data")
-    args = ap.parse_args(argv)
+    return ap
+
+
+def main(argv=None) -> list[np.ndarray]:
+    args = parser().parse_args(argv)
 
     out = Path(args.out_dir) / args.name  # its own folder, so its meta.json does not replace the scene's
     if not args.fake and not str(out.resolve()).startswith(str(c.scene_dir("dev3_check").resolve())):
         if sc.is_dirty():
             raise SystemExit("the checkout has uncommitted code changes; commit first (a dirty scene is not used)")
-    out.mkdir(parents=True, exist_ok=True)
     trace, what = episode(args)
+    return _record(trace, what, args)
+
+
+def record_trace(trace: c.EpisodeTrace, out_dir, name: str, *, what: dict, fake: bool = False, **options):
+    """Record an episode the caller already has (scene scripts). options are the command-line options
+    (width=..., deg_per_frame=..., stills="70,last", ...); the rest keep their defaults."""
+    args = parser().parse_args(["--out-dir", str(out_dir), "--name", name] + (["--fake"] if fake else []))
+    for k, v in options.items():
+        if not hasattr(args, k):
+            raise TypeError(f"unknown option {k!r}")
+        setattr(args, k, v)
+    return _record(trace, what, args)
+
+
+def _record(trace: c.EpisodeTrace, what: dict, args) -> list[np.ndarray]:
+    out = Path(args.out_dir) / args.name
+    out.mkdir(parents=True, exist_ok=True)
     steps = len(trace.cells) - 1
     title = args.title or sc.tag("  ".join(str(v) for v in what.values() if v is not None), args.fake)
     page = viewer.write_html(trace, out / f"{args.name}.html", title=title, inline=False)

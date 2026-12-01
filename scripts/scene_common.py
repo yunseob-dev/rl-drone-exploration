@@ -188,6 +188,22 @@ def write_gif(frames, path, *, fake: bool) -> Path:
     return record.write_gif(frames, path)
 
 
+FAKE_VIDEO = {"width": 640, "height": 360, "fps": 10, "frames_per_step": 1, "hold": 1.0, "deg_per_frame": 0.75}
+
+
+def video(trace, out: Path, name: str, *, what: dict, fake: bool, **options):
+    """The 3D video of one episode (decision 20) in out/<name>/, via scripts/record_viewer.py.
+    With --fake a small, fast setting (FAKE_VIDEO) is used unless options override it."""
+    import record_viewer
+
+    opts = {**(FAKE_VIDEO if fake else {}), **options}
+    return record_viewer.record_trace(trace, out, name, what=what, fake=fake, **opts)
+
+
+def add_video_arg(ap) -> None:
+    ap.add_argument("--no-video", action="store_true", help="skip the 3D videos (decision 20)")
+
+
 def tag(title: str, fake: bool) -> str:
     return f"{FAKE_TAG}  {title}" if fake else title
 

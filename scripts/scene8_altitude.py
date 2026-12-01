@@ -19,6 +19,7 @@ SCENE = "scene8_altitude"
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sc.add_common_args(ap)
+    sc.add_video_arg(ap)
     ap.add_argument("--policy", help="ppo:<run>:<pct> judged in EXP-03")
     args = ap.parse_args(argv)
     if args.fake:
@@ -36,6 +37,9 @@ def main(argv=None) -> None:
     title = sc.tag(f"{pspec}  {spec}  {args.battery}  mean z {r.mean_z:.2f} (median {med:.2f})", args.fake)
     sc.write_gif(record.trace_frames(tr, view="layers", title=title), out / "layers.gif", fake=args.fake)
     viewer.write_html(tr, out / "viewer.html", title=title, inline=False)
+    if not args.no_video:  # a low camera so heights show (decision 20: scene 8 is a 3D video)
+        sc.video(tr, out, "viewer3d", fake=args.fake, elev=0.7, radius=2.2, stills="last", title=title,
+                 what={"policy": pspec, "building": spec, "battery": args.battery, "mean_z": r.mean_z})
     command = f"uv run python scripts/viewer.py --policy {args.policy} --building {spec} --battery {args.battery}"
     sc.write_selection(out, rule="policy episode with mean_z closest to the median mean_z; ties -> smaller seed",
                        chosen={"policy": pspec, "building": spec, "battery": args.battery, "mean_z": r.mean_z,

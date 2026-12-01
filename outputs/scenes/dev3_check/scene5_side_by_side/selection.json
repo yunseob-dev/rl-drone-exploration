@@ -3,10 +3,10 @@
   "chosen": {
     "policy": "FAKE:gain",
     "rule": "nearest",
-    "building": "stage4:101",
-    "battery": "L0.5",
-    "diff": 0.37012862353618736,
-    "median": 0.3661443721910544
+    "building": "stage4:100",
+    "battery": "L0.25",
+    "diff": 0.13799882052290152,
+    "median": 0.12883830554338402
   },
   "n_match": 2,
   "n_total": 4,

@@ -20,6 +20,7 @@ FAKE_POLICY, FAKE_RULE = "gain", "nearest"  # --fake: gain stands in for the pol
 
 def add_args(ap) -> None:
     sc.add_common_args(ap)
+    sc.add_video_arg(ap)
     ap.add_argument("--policy", help="ppo:<run>:<pct> judged in EXP-03")
     ap.add_argument("--rule", help="the strong rule of EXP-02 at the tight level")
 
@@ -49,6 +50,14 @@ def pair_frames(pspec, rspec, prec, rrec, battery, fake, extra=""):
     return traces, record.side_by_side(traces, [f"rule {rspec}", f"policy {pspec}"], title=title)
 
 
+def videos(traces, pspec, rspec, building, args, out, prefix) -> None:
+    """3D videos of the rule's and the policy's episode (decision 20), same camera for both."""
+    for who, spec, tr in zip(("rule", "policy"), (rspec, pspec), traces):
+        sc.video(tr, out, f"{prefix}{who}_3d", fake=args.fake, stills="last",
+                 title=sc.tag(f"{who} {spec}  {building}  {args.battery}", args.fake),
+                 what={"who": who, "policy": spec, "building": building, "battery": args.battery})
+
+
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     add_args(ap)
@@ -57,8 +66,10 @@ def main(argv=None) -> None:
     pspec, rspec, pol, rule = load(args)
     d = diffs(pol, rule)
     seed, med = sc.closest_to_median(d)
-    _, frames = pair_frames(pspec, rspec, by_seed(pol)[seed], by_seed(rule)[seed], args.battery, args.fake,
-                            f"  diff {d[seed]:+.3f} (median {med:+.3f})")
+    traces, frames = pair_frames(pspec, rspec, by_seed(pol)[seed], by_seed(rule)[seed], args.battery, args.fake,
+                                 f"  diff {d[seed]:+.3f} (median {med:+.3f})")
+    if not args.no_video:
+        videos(traces, pspec, rspec, f"{sc.FAMILY}:{seed}", args, out, "")
     sc.write_gif(frames, out / "side_by_side.gif", fake=args.fake)
     record.write_still(frames[-1], out / "side_by_side_last.png")
     sc.write_selection(out, rule="paired diff (policy - strong rule) closest to the median; ties -> smaller seed",
