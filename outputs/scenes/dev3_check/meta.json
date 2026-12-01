@@ -1,5 +1,5 @@
 {
-  "commit": "22778cf26520ed381e77b7835da35a12d8cd7f5b",
+  "commit": "9850cf5c139978d4c227279935b1e5a92c8b574c",
   "branch": "feat/viz",
   "dirty": false,
   "command": "scripts/scene_check.py",
@@ -13,11 +13,13 @@
     "platform": "Linux-6.18.44-fc-v880-x86_64-with-glibc2.39",
     "cpus": 4
   },
-  "time_utc": "2026-12-01T00:40:39+00:00",
+  "time_utc": "2026-12-01T00:43:18+00:00",
   "purpose": "dev3 check pictures (not a scene)",
   "building": "fixture",
   "env": "DroneExploreEnv",
   "battery": "L1.0",
+  "big_building": "stage4:100",
+  "big_battery": "L0.5",
   "policies": [
     "nearest",
     "random:1"
