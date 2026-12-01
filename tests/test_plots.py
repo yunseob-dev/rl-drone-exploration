@@ -115,3 +115,9 @@ def test_font_warning_when_missing(monkeypatch):
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         plots.setup_fonts()  # warns only once
+
+
+def test_battery_curve_with_evaluate_summarize(tmp_path):
+    fig = plots.battery_curve(_records())  # default: drone_rl.evaluate.summarize
+    assert len(fig.axes[0].lines) == 2
+    _save(fig, tmp_path, "g1_real.png")

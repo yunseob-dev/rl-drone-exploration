@@ -28,6 +28,7 @@ BAR_OK_RGB = (60, 180, 75)
 BAR_LOW_RGB = (230, 60, 50)
 TEXT_RGB = (240, 240, 240)
 CAPTION_BG_RGB = (0, 0, 0)
+MIN_FONT_PX = 10
 LOW_BATTERY_SHARE = 0.25  # the bar turns red below this share of battery0 (display only)
 
 
@@ -164,7 +165,10 @@ def caption_height(n_lines: int, font_px: int = 18) -> int:
 
 
 def caption(frame: np.ndarray, lines, *, font_px: int = 18) -> np.ndarray:
-    """Append text lines under the frame (numbers and short English abbreviations only)."""
+    """Append text lines under the frame (numbers and short English abbreviations only).
+
+    The added height depends only on the number of lines; a line wider than the frame is drawn smaller.
+    """
     lines = list(lines)
     if not lines:
         return frame.copy()
@@ -176,5 +180,10 @@ def caption(frame: np.ndarray, lines, *, font_px: int = 18) -> np.ndarray:
     font = _font(font_px)
     for i, line in enumerate(lines):
         if line:
-            surf.blit(font.render(str(line), True, TEXT_RGB), (4, h + 3 + i * font_px))
+            text = font.render(str(line), True, TEXT_RGB)
+            px = font_px
+            while text.get_width() > w - 8 and px > MIN_FONT_PX:  # a line too wide for the frame gets smaller
+                px -= 1
+                text = _font(px).render(str(line), True, TEXT_RGB)
+            surf.blit(text, (4, h + 3 + i * font_px + (font_px - px) // 2))
     return _to_array(surf)
