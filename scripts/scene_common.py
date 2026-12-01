@@ -15,6 +15,7 @@ import sys
 from pathlib import Path
 
 from drone_rl import contract as c
+from drone_rl import record
 from drone_rl.env import DroneExploreEnv
 from drone_rl.evaluate import (load_records, make_policy, parse_battery, parse_building_spec, parse_policy_spec,
                                to_record)
@@ -180,7 +181,6 @@ def finish(directory: Path, *, fake: bool, **extra) -> None:
 def write_gif(frames, path, *, fake: bool) -> Path:
     """record.write_gif; with --fake, at most about FAKE_GIF_FRAMES evenly spaced frames plus the last one
     (check GIFs are kept small in git)."""
-    from drone_rl import record
 
     if fake and len(frames) > FAKE_GIF_FRAMES:
         step = -(-len(frames) // FAKE_GIF_FRAMES)
@@ -202,6 +202,36 @@ def video(trace, out: Path, name: str, *, what: dict, fake: bool, **options):
 
 def add_video_arg(ap) -> None:
     ap.add_argument("--no-video", action="store_true", help="skip the 3D videos (decision 20)")
+
+
+def end_note(trace) -> str:
+    """'LANDED, 7 left' / 'BATTERY OUT' for labels and titles."""
+    return f"LANDED, {trace.battery[-1]} left" if trace.success else "BATTERY OUT"
+
+
+def pair_scene(out: Path, prefix: str, recs: dict, *, title: str, fake: bool, with_video: bool = True,
+               video_options: dict | None = None) -> dict:
+    """Replay labelled records of one building and battery (rec.seed, rec.battery0 equal) and write
+    <prefix>side_by_side.gif / _last.png (top view, in the given order) and one 3D video per label.
+    Returns {label: trace}."""
+    seeds = {(r.family, r.seed, r.battery0) for r in recs.values()}
+    if len(seeds) != 1:
+        raise ValueError(f"records are not the same building and battery: {seeds}")
+    traces = {lab: replay_record(r) for lab, r in recs.items()}
+    labels = [f"{lab}: {end_note(tr)}" for lab, tr in traces.items()]
+    frames = record.side_by_side(list(traces.values()), labels, title=tag(title, fake))
+    write_gif(frames, out / f"{prefix}side_by_side.gif", fake=fake)
+    record.write_still(frames[-1], out / f"{prefix}side_by_side_last.png")
+    if with_video:
+        fam, seed, _ = seeds.pop()
+        for lab, tr in traces.items():
+            safe = "".join(ch if ch.isalnum() else "_" for ch in lab).strip("_")
+            video_title = tag(f"{lab}  {fam}:{seed}  {title.split('  ')[-1]}  {end_note(tr)}", fake)
+            video(tr, out, f"{prefix}{safe}_3d", fake=fake, stills="last", title=video_title,
+                               what={"label": lab, "method": recs[lab].method, "run": recs[lab].run,
+                                     "pct": recs[lab].pct, "building": f"{fam}:{seed}",
+                                     "battery0": recs[lab].battery0}, **(video_options or {}))
+    return traces
 
 
 def tag(title: str, fake: bool) -> str:
