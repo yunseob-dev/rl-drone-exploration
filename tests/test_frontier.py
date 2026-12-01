@@ -715,3 +715,28 @@ def test_hl_first_on_the_shared_controller_matches_the_measured_version(rule, k,
             new = run_episode(DroneExploreEnv(), f.HLFirst(rule), b, battery)
             old = run_episode(DroneExploreEnv(), LegacyHLFirst(rule), b, battery)
             assert new.actions == old.actions, (k, seed, level)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("rule", ["a", "b"])
+def test_hl_first_reproduces_the_committed_stage0_records(rule):
+    """EXP-05 stage 0 was measured before the switch to the shared controller: replay 10 pre buildings per size and
+    level from the committed records (reading only; nothing is written)."""
+    import csv
+    from pathlib import Path
+
+    from drone_rl.building import stage_building
+    from drone_rl.core import repo_root
+
+    root = repo_root() / "outputs" / "eval"
+    for fam, k in (("stage4", 4), ("stage2", 2)):
+        for level in ("L0.125", "L0.25", "L0.375"):
+            path = root / c.record_name(f"hl_first_{rule}", None, fam, "pre", level) / "records.csv"
+            if not path.exists():
+                pytest.skip("stage-0 records not in this checkout")
+            with Path(path).open() as fh:
+                recs = [c.EpisodeRecord.from_row(r) for r in csv.DictReader(fh)][:10]
+            for r in recs:
+                trace = run_episode(DroneExploreEnv(), f.make_frontier_policy(f"hl_first_{rule}"),
+                                    stage_building(k, r.seed), r.battery0)
+                assert trace.actions == r.actions and trace.success == r.success, (fam, level, r.seed)
