@@ -401,7 +401,7 @@ random_policy(seed) -> Policy                                # 마스크 안에�
 
 - 실험 결과 파일은 `exp_dir(name)` 아래에 둔다. 실험 설계 문서의 "산출물 경로"도 이 경로다 (`outputs/exp/exp0N_…/`).
 - `outputs/` 아래는 모두 git으로 추적한다 (`00-rules.md`의 "산출물").
-- **재현 기록**: `write_run_meta(directory, **extra) -> Path`가 `directory/meta.json`을 쓴다 (`run_meta(**extra)`: `commit`, `branch`, `dirty`, `command`, `python`, `versions`, `machine`, `time_utc`와 `extra`). 쓰는 곳: `logs/<run>/`(학습, `extra`에 `train`의 인자와 seed), `exp_dir(name)`(측정), `eval/<name>/`(`evaluate`, `extra`에 지정 문자열들과 `reps`, `sensor_radius`), 장면 폴더(`extra`에 고른 규칙. `selection.json`과 따로).
+- **재현 기록**: `write_run_meta(directory, **extra) -> Path`가 `directory/meta.json`을 쓴다 (`run_meta(**extra)`: `commit`, `branch`, `dirty`(코드만. `outputs/` 아래 추적 파일의 변경은 세지 않는다), `command`, `python`, `versions`, `machine`, `time_utc`와 `extra`). 쓰는 곳: `logs/<run>/`(학습, `extra`에 `train`의 인자와 seed), `exp_dir(name)`(측정), `eval/<name>/`(`evaluate`, `extra`에 지정 문자열들과 `reps`, `sensor_radius`), 장면 폴더(`extra`에 고른 규칙. `selection.json`과 따로).
 
 ## 10. 규칙 기반 탐사 (`frontier.py`, dev2) — 확정
 
@@ -471,12 +471,13 @@ sign_test_p(n_pos, n_neg) -> float      # 양쪽 꼬리 정확 이항 검정
 
 ```python
 class SmallCNN(BaseFeaturesExtractor): ...                 # map (MAP_CHANNELS, 21, 21) + vec (8,) -> 128
-train(run, *, stages=(1, 2, 3, 4), total_steps, seed=0, n_envs=4, vec_env="dummy", on_checkpoint=None, **model_overrides) -> None
+train(run, *, stages=(1, 2, 3, 4), total_steps, seed=0, n_envs=4, vec_env="dummy", on_checkpoint=None, resume=False, **model_overrides) -> None
 load_policy(path) -> Policy                                # 결정적 정책. SB3 import는 이 파일 안에서만
 ```
 
 - `load_policy`가 돌려주는 정책은 `policy(obs, mask, state)`에서 **넘겨받은 `mask`를** `model.predict(obs, action_masks=mask, deterministic=True)`에 넘긴다. 마스크를 무시하면 `ppo+shield`에서 막힌 행동이 나와 환경이 `ValueError`를 낸다.
 
+- `resume=True`면 마지막 체크포인트(모델과 그 옆의 `ckpt_p<pct>.json`: step, 단계, 승급 창, 판 수, 걸린 시간)에서 이어 돌린다. 그 뒤에 쓴 `train.csv` 줄은 지우고 `meta_resume_p<pct>.json`을 남긴다. 환경은 `seed + step`으로 다시 seed한다 (재현되지만 끊김 없이 돈 학습과 같지는 않다). 학습 처리량은 컨테이너 CPU 4개에서 약 310~420 step/초였고 `DummyVecEnv`가 `SubprocVecEnv`보다 빨랐다 (dev1 측정, 2026-12-01).
 - `vec_env`는 `"dummy"` | `"subproc"`, `on_checkpoint(run, pct, path)`는 체크포인트를 남길 때마다 불린다 (`scripts/train_ppo.py --git-push`가 커밋·push에 쓴다), `model_overrides`는 시험용 PPO 설정(`n_steps` 등)이다.
 - 체크포인트를 `CHECKPOINT_PCTS`마다 `checkpoint_path(run, pct)`에 남긴다. 0%는 학습 전의 모델이다. 남길 때마다 커밋하고 push한다 (학습 스크립트가 하거나, 세션이 한다).
 - 학습을 시작할 때 `write_run_meta(train_log_path(run).parent, run=…, stages=…, total_steps=…, seed=…, n_envs=…)`를 쓴다. 같은 커밋, 같은 seed면 같은 학습이 되도록 SB3의 `seed`와 환경의 `reset(seed=…)`을 모두 이 seed에서 만든다 (CPU 학습에서도 스레드 수에 따라 조금 달라질 수 있다는 점을 보고에 적는다).
@@ -498,12 +499,14 @@ record.known_at(trace, t) -> np.ndarray          # t걸음까지 드러난 지�
 record.trace_frames(trace, *, view="top", title=None) -> list[np.ndarray]     # view: "top" | "layers"
 record.side_by_side(traces, labels, *, title=None) -> list[np.ndarray]
 record.write_gif(frames, path, *, fps=10) / record.write_still(frame, path)
-plots.battery_curve(records_by_label, *, summarize=None) -> Figure   # dict[str, list[EpisodeRecord]]
+plots.battery_curve(records_by_label, *, summarize=None, dashed=()) -> Figure   # dict[str, list[EpisodeRecord]]. dashed의 이름표는 점선
 plots.paired_bars(verdict) -> Figure                 # paired_verdict의 결과 dict
 plots.training_curve(run) -> Figure
 plots.margin_hist(records_by_label) -> Figure        # dict[str, list[EpisodeRecord]]
 plots.height_hist(traces_by_label) -> Figure         # dict[str, list[EpisodeTrace]]
 viewer.build_payload(trace, *, title=None) -> dict   # 3D 화면이 읽는 JSON
+viewer.page_html(payload, *, plotly_src=None) -> str / viewer.write_html(trace, path, *, title=None, inline=True) -> Path
+# inline=False면 outputs/scenes/assets/plotly.min.js를 상대 경로로 읽는다 (장면·확인용). 단독 배포(--out)는 inline
 ```
 
 - 입력은 `EpisodeTrace`다. 평가 기록에서 장면을 만들 때는 장면 스크립트가 `rollout.replay(env, building, rec.battery0, rec.actions, expect=rec)`로 판을 다시 굴려 `EpisodeTrace`를 얻는다.
