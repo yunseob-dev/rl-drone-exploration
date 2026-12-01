@@ -34,6 +34,8 @@ def main(argv=None) -> None:
         traces, frames = s5.pair_frames(pspec, rspec, s5.by_seed(pol)[seed], s5.by_seed(rule)[seed], args.battery,
                                         args.fake, f"  diff {d[seed]:+.3f}")
         sc.write_gif(frames, out / f"{name}_side_by_side.gif", fake=args.fake)
+        if not args.no_video:
+            s5.videos(traces, pspec, rspec, f"{sc.FAMILY}:{seed}", args, out, f"{name}_")
         steps = {}
         for who, tr in zip(("rule", "policy"), traces):
             t = sc.turn_back_step(tr.dist_home)

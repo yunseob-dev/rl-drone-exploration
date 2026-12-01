@@ -54,3 +54,21 @@ def test_record_short_episode(tmp_path):
         assert r.count_frames() == len(frames)
     again = rv.main(argv)  # the same arguments give the same frames
     assert all(np.array_equal(a, b) for a, b in zip(frames, again))
+
+
+def test_record_trace_rejects_unknown_option(tmp_path):
+    with pytest.raises(TypeError):
+        rv.record_trace(None, tmp_path, "x", what={}, colour="red")
+
+
+@needs_chromium
+def test_record_trace_from_a_trace(tmp_path):
+    from drone_rl.env import DroneExploreEnv
+    from drone_rl.evaluate import make_policy
+    from drone_rl.rollout import run_episode
+
+    tr = run_episode(DroneExploreEnv(), make_policy("nearest"), c.fixture_building(), 4)
+    frames = rv.record_trace(tr, tmp_path, "t", what={"policy": "nearest"}, fake=True, width=320, height=240,
+                             fps=5, frames_per_step=1, hold=0.0, stills="last")
+    assert len(frames) == len(tr.cells)
+    assert (tmp_path / "t" / "t.mp4").exists() and (tmp_path / "t" / "meta.json").exists()
