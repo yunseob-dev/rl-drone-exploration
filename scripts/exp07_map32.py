@@ -9,7 +9,9 @@ stage4, val seeds (50), deterministic. The policy is loaded only through evaluat
 (ppo.load_policy), so it works for any learned policy load_policy returns. gainlos, hl_first_b and sel_32 val records
 are reused. Besides the ordinary eval records, each rolled batch writes choices/<record name>.json with, per decision,
 whether the policy took candidate slot 0 and (for the 0% checkpoint) whether it took pred_patch's choice (the largest
-predicted gain / P of EXP-06's predictor; decisions where pred_patch ties at the top are left out). These come from
+predicted gain / P of the run's own predictor, read from its 0 % checkpoint json or meta.json, EXP-06's seed-0
+predictor otherwise; decisions where pred_patch ties at the top are left out). --redo-choices recomputes the 0 %
+choices without touching existing records. These come from
 wrapping the policy's MacroController.start, so they need a policy with a `.macro` (SelectPolicy, MapSelectPolicy).
 Checkpoint choice (EXP-03 section 5): highest mean effective coverage over L0.25 / L0.625 / L1.0, ties to the larger
 pct. Never hyp or eval seeds.
@@ -34,7 +36,17 @@ TIGHT = ("L0.125", "L0.25", "L0.375")
 LEVELS = ("L0.125", "L0.25", "L0.375", "L0.625", "L1.0")
 PCTS = (0, 25, 50, 100)
 RULES = ("gainlos", "hl_first_b")
-PREDICTOR = f"outputs/exp/exp06_map-patch-gain-prediction/models/patch.pt"  # seed 0 (12d)
+PREDICTOR = "outputs/exp/exp06_map-patch-gain-prediction/models/patch.pt"  # seed 0 (12d); the fallback
+
+
+def predictor_for(run: str) -> str:
+    """The gain predictor the run was built with: its 0 % checkpoint json, else its meta.json, else PREDICTOR."""
+    for path in (c.checkpoint_path(run, 0).with_suffix(".json"), c.train_log_path(run).parent / "meta.json"):
+        if path.exists():
+            pred = json.loads(path.read_text()).get("predictor")
+            if pred:
+                return str(pred)
+    return PREDICTOR
 COLS = ("policy", "level", "n", "return_rate", "eff_coverage_mean", "coverage_mean", "diff_vs_gainlos_mean",
         "wins_vs_gainlos", "losses_vs_gainlos", "ties_vs_gainlos", "diff_vs_p000_mean", "slot0_rate",
         "pred_patch_agree", "decisions", "record")
@@ -63,17 +75,20 @@ def _pred_choice(model, cand, state, vec):
 
 
 def roll_batch(job) -> tuple[str, str, list, dict]:
-    spec, battery, seeds, with_pred = job
+    spec, battery, seeds, predictor_path = job  # predictor_path: None, or the predictor to compare 0 % with
     from drone_rl.env import DroneExploreEnv
     from drone_rl.rollout import run_episode
 
     policy = ev.make_policy(spec)
     predictor = None
-    if with_pred:
+    if predictor_path:
+        from pathlib import Path
+
         from drone_rl.core import repo_root
         from drone_rl.gainpred import load_predictor
 
-        predictor = load_predictor(repo_root() / PREDICTOR)
+        path = Path(predictor_path)
+        predictor = load_predictor(path if path.is_absolute() else repo_root() / path)
     log = {"slot0": 0, "with_cand": 0, "agree": 0, "compared": 0, "decisions": 0, "per_episode": []}
     seen = {}
     macro = getattr(policy, "macro", None)
@@ -116,25 +131,40 @@ def roll_batch(job) -> tuple[str, str, list, dict]:
              "decisions": log["decisions"], "decisions_with_candidates": log["with_cand"],
              "pred_patch_compared": log["compared"], "pred_patch_top_ties_left_out": log["with_cand"] - log["compared"]
              if predictor is not None else None, "decisions_per_episode": log["per_episode"],
-             "observed": macro is not None}
+             "observed": macro is not None, "predictor": predictor_path}
     return spec, battery, records, stats
 
 
-def run_missing(run: str, levels, pcts, workers: int) -> None:
+def run_missing(run: str, levels, pcts, workers: int, redo_choices: bool = False) -> None:
+    """Roll each (checkpoint, level) whose record or choices file is missing (with redo_choices, every 0 % batch
+    again for its choices). An existing record is never rewritten: the batch is rolled only for its choices, and
+    the rolled actions must equal the record's (deterministic policy), else this stops."""
     base = c.run_meta()
     if base["dirty"]:
         print("WARNING: code differs from the commit (dirty); results measured this way are not used", file=sys.stderr)
     seeds = sorted(c.SEED_SETS[SEEDSET])
-    jobs = [(f"ppo:{run}:{p}", b, seeds, p == 0) for p in pcts for b in levels
-            if not (c.eval_records_path(name(f"ppo:{run}:{p}", b)).exists() and choices_path(f"ppo:{run}:{p}", b).exists())]
-    print(f"{len(jobs)} batches to roll", flush=True)
+    pred = predictor_for(run)
+    jobs = []
+    for p in pcts:
+        for b in levels:
+            spec = f"ppo:{run}:{p}"
+            have_rec = c.eval_records_path(name(spec, b)).exists()
+            have_ch = choices_path(spec, b).exists()
+            if not (have_rec and have_ch) or (redo_choices and p == 0):
+                jobs.append((spec, b, seeds, pred if p == 0 else None))
+    print(f"{len(jobs)} batches to roll (0 % compared with {pred})", flush=True)
     if workers == 1:
         results = map(roll_batch, jobs)
     else:
         ex = ProcessPoolExecutor(workers, mp_context=mp.get_context("spawn"))  # spawn: torch does not survive fork
         results = ex.map(roll_batch, jobs)
     for spec, battery, records, stats in results:
-        ev.save_batch(records, spec, FAMILY, SEEDSET, battery, meta_base=base, workers=workers, experiment=EXP)
+        if c.eval_records_path(name(spec, battery)).exists():
+            old = ev.load_records(name(spec, battery))
+            if [r.actions for r in old] != [r.actions for r in records]:
+                raise RuntimeError(f"{name(spec, battery)}: rolled actions differ from the existing record")
+        else:
+            ev.save_batch(records, spec, FAMILY, SEEDSET, battery, meta_base=base, workers=workers, experiment=EXP)
         path = choices_path(spec, battery)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps({**stats, "commit": base["commit"], "dirty": base["dirty"]}, indent=1) + "\n")
@@ -209,10 +239,12 @@ def main(argv=None) -> int:
     ap.add_argument("--evaluate", action="store_true")
     ap.add_argument("--summary", action="store_true")
     ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--redo-choices", action="store_true",
+                    help="roll the 0 %% batches again for their choices only (records are kept, actions checked)")
     args = ap.parse_args(argv)
     levels, pcts = LEVELS, PCTS
     if args.evaluate:
-        run_missing(args.run, levels, pcts, args.workers)
+        run_missing(args.run, levels, pcts, args.workers, redo_choices=args.redo_choices)
     if args.summary:
         rows = summarise(args.run, levels, pcts)
         result = {"choice": choose(rows, args.run)}
@@ -223,7 +255,8 @@ def main(argv=None) -> int:
 
         mh.write_csv(out / f"{tag}.csv", COLS, rows)
         meta = c.run_meta(design="EXP-07 sections 3 and 4.2", run=args.run, family=FAMILY, seeds=SEEDSET,
-                          levels=list(levels), pcts=list(pcts), deterministic=True, predictor=PREDICTOR, result=result)
+                          levels=list(levels), pcts=list(pcts), deterministic=True, predictor=predictor_for(args.run),
+                          result=result)
         (out / f"meta_{tag}.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2, default=str) + "\n")
         for r in rows:
             print(r["level"], f'{r["policy"]:22s}', r["return_rate"], round(r["eff_coverage_mean"], 4),
