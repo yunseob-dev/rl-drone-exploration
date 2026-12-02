@@ -47,6 +47,32 @@ def _parse_levels(specs) -> dict | None:
     return out or None
 
 
+def _push(run: str, what: str) -> None:
+    branch = _git("rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
+    for i in range(4):
+        res = _git("push", "-u", "origin", branch)
+        if res.returncode == 0:
+            print(f"[git] pushed {run} {what}", flush=True)
+            return
+        time.sleep(2 ** (i + 1))
+    print(f"[git] push failed for {run} {what}: {res.stderr.strip()}", flush=True)
+
+
+def git_resume(run: str, path) -> None:
+    """Commit resume_latest.{zip,json}, train.csv and meta of `run` (resume-only checkpoint), then push."""
+    from pathlib import Path
+
+    path = Path(path)
+    _git("add", str(path), str(path.with_suffix(".json")), str(c.train_log_path(run).parent))
+    st = path.with_suffix(".json").read_text()
+    step = __import__("json").loads(st).get("num_timesteps")
+    res = _git("commit", "-m", f"chore: {run} 이어 돌리기용 중간 저장(step {step})을 남긴다")
+    if res.returncode != 0:
+        print(f"[git] nothing committed for {run} resume_latest: {res.stdout.strip()} {res.stderr.strip()}", flush=True)
+        return
+    _push(run, f"resume_latest (step {step})")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--run", required=True, help="ppo_<description>_<size>")
@@ -69,6 +95,9 @@ def main():
     ap.add_argument("--zero-only", action="store_true", help="kind map only: stop after the 0 %% checkpoint")
     ap.add_argument("--imitation-workers", type=int, default=1,
                     help="kind sel only: processes collecting the imitation episodes (1 = one process)")
+    ap.add_argument("--resume-every", type=int, default=None, metavar="N",
+                    help="overwrite checkpoints/<run>/resume_latest every N steps (resume only; with --git-push, "
+                         "committed and pushed each time)")
     ap.add_argument("--stage-levels", nargs="+", default=[], metavar="K:LO:HI",
                     help="override stage K's battery interval for this run only (EXP-04), e.g. 2:0.125:0.75")
     args = ap.parse_args()
@@ -77,7 +106,8 @@ def main():
           landing_bonus=args.landing_bonus, outage_keep=args.outage_keep, init_from=args.init_from, kind=args.kind,
           stage_levels=_parse_levels(args.stage_levels), redecide=args.redecide,
           imitation={"workers": args.imitation_workers}, predictor=args.predictor,
-          map_pretrain={"workers": args.map_workers}, zero_only=args.zero_only,
+          map_pretrain={"workers": args.map_workers}, zero_only=args.zero_only, resume_every=args.resume_every,
+          on_resume_save=git_resume if args.git_push and args.resume_every else None,
           **({} if args.ent_coef is None else {"ent_coef": args.ent_coef}))
 
 

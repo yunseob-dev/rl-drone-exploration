@@ -127,3 +127,31 @@ def test_pair_scene_videos_share_frame_count(tmp_path):
         with iio2.get_reader(tmp_path / f"p_{lab}_3d" / f"p_{lab}_3d.mp4") as r:
             counts.append(r.count_frames())
     assert counts[0] == counts[1] == max(len(long_tr.cells), len(short_tr.cells))
+
+
+def test_pair_scene_does_not_tell_the_end_early(tmp_path, monkeypatch):
+    """Labels of the top view and titles of the 3D videos carry no end result (it shows on the last frame)."""
+    import types
+
+    import numpy as np
+    import record_viewer
+
+    from drone_rl.env import DroneExploreEnv
+    from drone_rl.evaluate import make_policy, to_record
+    from drone_rl.rollout import run_episode
+
+    b = c.fixture_building()
+    tr = run_episode(DroneExploreEnv(), make_policy("nearest"), b, 8)
+    rec = to_record(tr, method="nearest", run="nearest", pct=None, family="fixture", level=None, rep=0,
+                    sensor_radius=c.SENSOR_RADIUS)
+    seen = []
+    def fake_side_by_side(traces, labels, **kwargs):
+        seen.extend(labels)
+        return [np.zeros((4, 4, 3), np.uint8)]
+
+    monkeypatch.setattr(sc.record, "side_by_side", fake_side_by_side)
+    monkeypatch.setattr(sc, "video", lambda *a, title, **k: seen.append(title))
+    monkeypatch.setitem(sys.modules, "record_viewer", types.SimpleNamespace(
+        parser=record_viewer.parser, hstack_videos=lambda *a, **k: 0))
+    sc.pair_scene(tmp_path, "p_", {"a": rec}, title="fixture  B8", fake=True, traces={"a": tr})
+    assert seen and not any("LANDED" in s or "BATTERY OUT" in s or "left" in s for s in seen)
