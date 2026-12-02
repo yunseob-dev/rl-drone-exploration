@@ -1,0 +1,15 @@
+{
+ "kind": "map",
+ "redecide": "B",
+ "predictor": "outputs/exp/exp06_map-patch-gain-prediction/models/patch.pt",
+ "k": 10.0,
+ "unfreeze_predictor": false,
+ "num_timesteps": 0,
+ "stage_idx": 0,
+ "stages": [
+  4
+ ],
+ "window": [],
+ "episodes": 0,
+ "elapsed": 0.0
+}
