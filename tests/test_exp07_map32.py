@@ -41,6 +41,21 @@ def test_choice_takes_the_best_and_ties_to_the_larger_pct(m7):
     assert m7.choose(rows0, "r")["section_4_2_reading"].startswith("0% chosen")
 
 
+def test_predictor_follows_the_run(m7, monkeypatch, tmp_path):
+    root = c.OUTPUT_ROOT
+    if c.checkpoint_path("map_32_s2", 0).with_suffix(".json").exists():
+        assert m7.predictor_for("map_32") == m7.PREDICTOR  # seed 0: the same file as before, results unchanged
+        assert m7.predictor_for("map_32_s1") == "outputs/models/gainpred_s1/patch.pt"
+        assert m7.predictor_for("map_32_s2") == "outputs/models/gainpred_s2/patch.pt"
+    monkeypatch.setattr(c, "OUTPUT_ROOT", tmp_path)
+    assert m7.predictor_for("no_such_run") == m7.PREDICTOR  # nothing recorded: the seed-0 fallback
+    meta = c.train_log_path("only_meta_32").parent
+    meta.mkdir(parents=True)
+    (meta / "meta.json").write_text(json.dumps({"predictor": "outputs/models/gainpred_s9/patch.pt"}))
+    assert m7.predictor_for("only_meta_32") == "outputs/models/gainpred_s9/patch.pt"
+    assert root.exists()
+
+
 @pytest.mark.slow
 def test_end_to_end_with_sel32_on_training_seeds(m7, monkeypatch, tmp_path):
     real_ckpt = c.checkpoint_path
@@ -64,6 +79,14 @@ def test_end_to_end_with_sel32_on_training_seeds(m7, monkeypatch, tmp_path):
     assert choices["observed"] and choices["slot0_rate"] == 1.0  # sel_32's 0% imitates slot 0
     assert choices["pred_patch_agree"] is not None and len(choices["decisions_per_episode"]) == 2
     assert json.loads(m7.choices_path("ppo:sel_32:100", "L0.25").read_text())["pred_patch_agree"] is None
+    # --redo-choices rolls the 0 % batches again for their choices only: the records are kept byte for byte
+    rec_path = c.eval_records_path(m7.name("ppo:sel_32:0", "L0.25"))
+    before = rec_path.read_bytes()
+    m7.choices_path("ppo:sel_32:0", "L0.25").write_text("{}")
+    assert m7.main(["--run", "sel_32", "--evaluate", "--redo-choices", "--workers", "1"]) == 0
+    assert rec_path.read_bytes() == before
+    assert json.loads(m7.choices_path("ppo:sel_32:0", "L0.25").read_text())["pred_patch_agree"] == \
+        choices["pred_patch_agree"]
     # the rolled records equal ordinary evaluation (deterministic policy)
     again = ev.run_batch("ppo:sel_32:0", "stage4", "val", "L0.25")
     assert [r.actions for r in again] == [r.actions for r in ev.load_records(m7.name("ppo:sel_32:0", "L0.25"))]
