@@ -256,3 +256,10 @@ def test_init_from_map_with_new_k_and_unfrozen_predictor(tmp_path, monkeypatch):
     assert any(not torch.equal(p, q) for p, q in zip(m.policy.mlp_extractor.predictor.parameters(), w0))
     st = json.loads(c.checkpoint_path("map_open_t", 100).with_suffix(".json").read_text())
     assert st["unfreeze_predictor"] is True and st["k"] == 10.0
+    # resume (map_k_t has only its 0 % checkpoint) refuses a k that differs from the checkpoint's ...
+    with pytest.raises(ValueError):
+        ppo.train("map_k_t", total_steps=128, resume=True, **{**kw, "map_k": 5.0})
+    # ... and the same command with resume continues from the run's own checkpoints
+    ppo.train("map_k_t", total_steps=128, resume=True, **kw)
+    assert c.checkpoint_path("map_k_t", 100).exists()
+    assert json.loads(c.checkpoint_path("map_k_t", 100).with_suffix(".json").read_text())["k"] == 10.0

@@ -516,7 +516,8 @@ def train(run: str, *, stages=(1, 2, 3, 4), total_steps: int, seed: int = 0, n_e
     newest pct checkpoint has more steps. resume_latest is for continuing only: never evaluated or chosen. With
     resume_every=None nothing changes. The environments are reseeded with
     seed + checkpoint step, so a resumed run is reproducible but not identical to an uninterrupted one.
-    map_k / unfreeze_predictor (kind="map" with init_from only, EXP-08): the new run's 0 % checkpoint is the source
+    map_k / unfreeze_predictor (kind="map" with init_from only, EXP-08; the same command with resume=True continues
+    from the run's own checkpoints and only checks they match): the new run's 0 % checkpoint is the source
     checkpoint with k replaced and / or the predictor's weights made trainable (and put in the optimizer). The
     residual is untouched, so with a zero residual the deterministic choice does not depend on k. model_overrides
     (e.g. learning_rate, ent_coef, target_kl) replace the stored PPO settings of an init_from model. Both and the
@@ -551,8 +552,8 @@ def train(run: str, *, stages=(1, 2, 3, 4), total_steps: int, seed: int = 0, n_e
         if not predictor:
             raise ValueError("kind='map' needs predictor=<path to the gain predictor>")
         extra_state["predictor"] = str(predictor)
-    if (map_k is not None or unfreeze_predictor) and (kind != "map" or init_from is None or resume):
-        raise ValueError("map_k / unfreeze_predictor need kind='map' and init_from (a new run, not resume)")
+    if (map_k is not None or unfreeze_predictor) and (kind != "map" or init_from is None):
+        raise ValueError("map_k / unfreeze_predictor need kind='map' and init_from")
     found = _resume_source(run) if resume else None
     if resume and found is None:
         raise FileNotFoundError(f"no checkpoint with a state file to resume {run} from")
@@ -661,6 +662,10 @@ def train(run: str, *, stages=(1, 2, 3, 4), total_steps: int, seed: int = 0, n_e
         model.num_timesteps = step  # set by load as well; explicit for clarity
         if kind == "map":
             _map_state(model, extra_state)
+            if (map_k is not None and float(map_k) != extra_state["k"]) or \
+                    (unfreeze_predictor and not extra_state["unfreeze_predictor"]):
+                raise ValueError(f"--resume with map_k={map_k} / unfreeze_predictor={unfreeze_predictor} differs from "
+                                 f"the checkpoint (k {extra_state['k']}, unfrozen {extra_state['unfreeze_predictor']})")
         after_pct = int(st.get("last_pct", 0)) if latest else int(pct)
         meta = c.run_meta(**args, resumed_from_pct=None if latest else pct, resumed_from_step=step,
                           resumed_from="resume_latest" if latest else f"p{int(pct):03d}")
