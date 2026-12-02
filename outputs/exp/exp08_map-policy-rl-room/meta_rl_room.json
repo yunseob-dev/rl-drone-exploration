@@ -1,0 +1,121 @@
+{
+  "commit": "f2c93177208ecaa2662a02c401046a6072fd2925",
+  "branch": "develop",
+  "dirty": false,
+  "command": "scripts/exp08_rl_room.py --summary",
+  "python": "3.12.3",
+  "versions": {
+    "numpy": "2.5.5"
+  },
+  "machine": {
+    "platform": "Linux-6.18.44-fc-v1098-x86_64-with-glibc2.39",
+    "cpus": 4
+  },
+  "time_utc": "2026-12-02T09:12:36+00:00",
+  "design": "EXP-08 sections 4 and 5",
+  "runs": [
+    "map_32_k10",
+    "map_32_k10_fast",
+    "map_32_k10_open"
+  ],
+  "pcts": [
+    25,
+    50,
+    100
+  ],
+  "family": "stage4",
+  "seeds": "val",
+  "levels": [
+    "L0.125",
+    "L0.25",
+    "L0.375",
+    "L0.625",
+    "L1.0"
+  ],
+  "deterministic": true,
+  "base": "ppo:map_32:0",
+  "result": {
+    "judged": "ppo:map_32:0",
+    "reading": "강화학습 단계에 여지를 줘도 보탠 것을 확인하지 못했다",
+    "candidates": [],
+    "checkpoints": {
+      "ppo:map_32_k10:25": {
+        "measured": true,
+        "choice_value": 0.8940312416551522,
+        "tight_mean_vs_base": -0.001462928613673588,
+        "tight_mean_vs_gainlos": 0.04203021344973601,
+        "returns_all_1": true,
+        "candidate": false
+      },
+      "ppo:map_32_k10:50": {
+        "measured": true,
+        "choice_value": 0.8963913068411046,
+        "tight_mean_vs_base": 0.0010965588547897337,
+        "tight_mean_vs_gainlos": 0.044589700918199325,
+        "returns_all_1": true,
+        "candidate": false
+      },
+      "ppo:map_32_k10:100": {
+        "measured": true,
+        "choice_value": 0.8971281378843337,
+        "tight_mean_vs_base": 0.0018198809483864619,
+        "tight_mean_vs_gainlos": 0.04531302301179605,
+        "returns_all_1": true,
+        "candidate": false
+      },
+      "ppo:map_32_k10_fast:25": {
+        "measured": true,
+        "choice_value": 0.8984113169202576,
+        "tight_mean_vs_base": 0.004798448134169129,
+        "tight_mean_vs_gainlos": 0.04829159019757872,
+        "returns_all_1": true,
+        "candidate": false
+      },
+      "ppo:map_32_k10_fast:50": {
+        "measured": true,
+        "choice_value": 0.8937401761508895,
+        "tight_mean_vs_base": -0.002284071961471587,
+        "tight_mean_vs_gainlos": 0.04120907010193801,
+        "returns_all_1": true,
+        "candidate": false
+      },
+      "ppo:map_32_k10_fast:100": {
+        "measured": true,
+        "choice_value": 0.8976975744309493,
+        "tight_mean_vs_base": 0.004031542091112975,
+        "tight_mean_vs_gainlos": 0.047524684154522566,
+        "returns_all_1": true,
+        "candidate": false
+      },
+      "ppo:map_32_k10_open:25": {
+        "measured": true,
+        "choice_value": 0.892076620132182,
+        "tight_mean_vs_base": -0.00856414695681214,
+        "tight_mean_vs_gainlos": 0.03492899510659746,
+        "returns_all_1": true,
+        "candidate": false
+      },
+      "ppo:map_32_k10_open:50": {
+        "measured": true,
+        "choice_value": 0.8890681481960058,
+        "tight_mean_vs_base": -0.011995176753157194,
+        "tight_mean_vs_gainlos": 0.031497965310252396,
+        "returns_all_1": true,
+        "candidate": false
+      },
+      "ppo:map_32_k10_open:100": {
+        "measured": true,
+        "choice_value": 0.8941112673210561,
+        "tight_mean_vs_base": -0.0047453296661238405,
+        "tight_mean_vs_gainlos": 0.03874781239728575,
+        "returns_all_1": true,
+        "candidate": false
+      }
+    },
+    "unmeasured": [],
+    "complete": true,
+    "base_choice_value_fixed": 0.89519,
+    "base_choice_value_measured": 0.8951869908567408,
+    "base_tight_mean_vs_gainlos": 0.043493142063409596
+  }
+}
