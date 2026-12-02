@@ -10,6 +10,7 @@ The patches and the predictor come from gainpred.py (dev2).
 """
 from __future__ import annotations
 
+import contextlib
 from pathlib import Path
 
 import numpy as np
@@ -52,8 +53,9 @@ def resolve(path) -> Path:
     return p if p.is_absolute() else repo_root() / p
 
 
-def _parts(predictor, features: torch.Tensor):
-    """(score = ratio / max ratio (B, SEL_K), encodings (B, SEL_K, ENC), context (B, 2 ENC), vec (B, VEC_DIM))."""
+def _parts(predictor, features: torch.Tensor, grad: bool = False):
+    """(score = ratio / max ratio (B, SEL_K), encodings (B, SEL_K, ENC), context (B, 2 ENC), vec (B, VEC_DIM)).
+    grad=True lets gradients reach the predictor (unfrozen predictor, EXP-08); by default it is computed without."""
     b = features.shape[0]
     feat = features[:, : c.SEL_OBS_DIM]
     cand = feat[:, : c.SEL_K * c.SEL_FEATS].reshape(b, c.SEL_K, c.SEL_FEATS)
@@ -61,7 +63,7 @@ def _parts(predictor, features: torch.Tensor):
     patch = features[:, c.SEL_OBS_DIM:].reshape(b * c.SEL_K, c.HEIGHT_MAX, PATCH_SIDE, PATCH_SIDE)
     valid = cand[:, :, 0] > 0.5
     x21 = torch.cat([cand, vec.unsqueeze(1).expand(-1, c.SEL_K, -1)], dim=-1).reshape(b * c.SEL_K, -1)
-    with torch.no_grad():
+    with (contextlib.nullcontext() if grad else torch.no_grad()):
         gain, enc = _predict(predictor, x21, patch)
     gain, enc = gain.reshape(b, c.SEL_K), enc.reshape(b, c.SEL_K, ENC)
     p = (cand[:, :, 1] * c.BATTERY_NORM).clamp(min=1.0)
@@ -113,9 +115,10 @@ class _PassThrough(BaseFeaturesExtractor):
 
 
 class MapNet(nn.Module):
-    """forward(features) -> (logits (B, SEL_N_ACTIONS), value latent (B, RES)); decision 26, 2.3."""
+    """forward(features) -> (logits (B, SEL_N_ACTIONS), value latent (B, RES)); decision 26, 2.3.
+    unfreeze_predictor=True makes the predictor's weights trainable (EXP-08 map_32_k10_open); default frozen."""
 
-    def __init__(self, predictor_path: str, k: float):
+    def __init__(self, predictor_path: str, k: float, unfreeze_predictor: bool = False):
         super().__init__()
         self.latent_dim_pi = c.SEL_N_ACTIONS
         self.latent_dim_vf = RES
@@ -124,6 +127,12 @@ class MapNet(nn.Module):
         self.residual = nn.Sequential(nn.Linear(3 * ENC + c.VEC_DIM, RES), nn.ReLU(), nn.Linear(RES, 1))
         self.value = nn.Sequential(nn.Linear(2 * ENC + c.VEC_DIM, RES), nn.ReLU())
         self.zero_residual()
+        self.set_unfreeze(unfreeze_predictor)
+
+    def set_unfreeze(self, flag: bool) -> None:
+        self.unfreeze = bool(flag)
+        for prm in self.predictor.parameters():
+            prm.requires_grad_(self.unfreeze)
 
     def zero_residual(self) -> None:
         nn.init.zeros_(self.residual[-1].weight)
@@ -131,11 +140,11 @@ class MapNet(nn.Module):
 
     def train(self, mode: bool = True):
         super().train(mode)
-        self.predictor.eval()  # frozen, always in eval mode
+        self.predictor.eval()  # always in eval mode (no dropout / batch norm statistics change)
         return self
 
     def _parts(self, features: torch.Tensor):
-        return _parts(self.predictor, features)
+        return _parts(self.predictor, features, grad=self.unfreeze)
 
     def forward_actor(self, features: torch.Tensor) -> torch.Tensor:
         score, enc, ctx, vec = self._parts(features)
@@ -153,26 +162,40 @@ class MapNet(nn.Module):
 
 
 class MapPolicyNet(MaskableActorCriticPolicy):
-    """Policy over MapNet. policy_kwargs: predictor_path, k. ortho_init is off (it would overwrite the predictor)."""
+    """Policy over MapNet. policy_kwargs: predictor_path, k, unfreeze_predictor (default False). ortho_init is off
+    (it would overwrite the predictor). The optimizer holds the trainable parameters only."""
 
-    def __init__(self, *args, predictor_path: str, k: float, **kwargs):
-        self._predictor_path, self._k = predictor_path, float(k)
+    def __init__(self, *args, predictor_path: str, k: float, unfreeze_predictor: bool = False, **kwargs):
+        self._predictor_path, self._k, self._unfreeze = predictor_path, float(k), bool(unfreeze_predictor)
         kwargs["ortho_init"] = False
         kwargs["features_extractor_class"] = _PassThrough
         super().__init__(*args, **kwargs)
 
     def _build_mlp_extractor(self) -> None:
-        self.mlp_extractor = MapNet(self._predictor_path, self._k)
+        self.mlp_extractor = MapNet(self._predictor_path, self._k, self._unfreeze)
 
     def _build(self, lr_schedule) -> None:
         super()._build(lr_schedule)
         self.action_net = nn.Identity()
-        self.optimizer = self.optimizer_class([p for p in self.parameters() if p.requires_grad], lr=lr_schedule(1),
+        self.rebuild_optimizer(lr_schedule(1))
+
+    def rebuild_optimizer(self, lr: float) -> None:
+        self.optimizer = self.optimizer_class([p for p in self.parameters() if p.requires_grad], lr=lr,
                                               **self.optimizer_kwargs)
+
+    def set_map(self, *, k: float | None = None, unfreeze_predictor: bool | None = None, lr: float) -> None:
+        """Change k and / or unfreeze the predictor of a built policy (init_from, EXP-08); rebuilds the optimizer."""
+        if k is not None:
+            self._k = float(k)
+            self.mlp_extractor.k = float(k)
+        if unfreeze_predictor is not None:
+            self._unfreeze = bool(unfreeze_predictor)
+            self.mlp_extractor.set_unfreeze(self._unfreeze)
+        self.rebuild_optimizer(lr)
 
     def _get_constructor_parameters(self) -> dict:
         data = super()._get_constructor_parameters()
-        data.update(predictor_path=self._predictor_path, k=self._k)
+        data.update(predictor_path=self._predictor_path, k=self._k, unfreeze_predictor=self._unfreeze)
         data.pop("ortho_init", None)
         data.pop("features_extractor_class", None)
         return data
