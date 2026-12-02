@@ -1,0 +1,24 @@
+{
+  "commit": "59dab4c49e6d5375d0c86654e2b9c3e36108c08e",
+  "branch": "feat/train-s0",
+  "dirty": false,
+  "command": "scripts/exp07_map32.py --run map_32_s1 --evaluate --workers 4",
+  "python": "3.12.3",
+  "versions": {
+    "numpy": "2.5.5"
+  },
+  "machine": {
+    "platform": "Linux-6.18.44-fc-v1098-x86_64-with-glibc2.39",
+    "cpus": 4
+  },
+  "time_utc": "2026-12-02T04:19:52+00:00",
+  "policy": "ppo:map_32_s1:50",
+  "family": "stage4",
+  "seedset": "val",
+  "battery": "L1.0",
+  "reps": 1,
+  "sensor_radius": 6,
+  "name": "map_32_s1_p050_stage4_val_L1000",
+  "workers": 4,
+  "experiment": "exp07_map-policy-32"
+}
