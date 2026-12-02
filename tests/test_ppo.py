@@ -173,3 +173,68 @@ def test_train_stage_levels_meta(tmp_path, monkeypatch):
               stage_levels={2: (0.125, 0.75)})
     meta = json.loads((c.train_log_path("hl_lv_16").parent / "meta.json").read_text())
     assert meta["stage_levels"] == {"2": [0.125, 0.75]}
+
+
+def test_resume_source_prefers_the_newer_of_latest_and_pct(tmp_path, monkeypatch):
+    import json
+
+    monkeypatch.setattr(c, "OUTPUT_ROOT", tmp_path)
+    run = "ppo_src_16"
+    assert ppo._resume_source(run) is None
+
+    def put(path, step, **extra):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"zip")
+        path.with_suffix(".json").write_text(json.dumps({"num_timesteps": step, **extra}))
+
+    put(c.checkpoint_path(run, 25), 500)
+    assert ppo._resume_source(run)[0] == 25
+    put(ppo.resume_path(run), 700, last_pct=25)
+    src, st = ppo._resume_source(run)
+    assert src == "latest" and st["num_timesteps"] == 700
+    put(c.checkpoint_path(run, 50), 1000)
+    assert ppo._resume_source(run)[0] == 50  # the pct checkpoint is newer now
+    put(c.checkpoint_path(run, 100), 2000)
+    assert ppo._resume_source(run)[0] == 100  # finished runs stay finished
+
+
+@pytest.mark.slow
+def test_resume_every_saves_and_resumes_from_latest(tmp_path, monkeypatch):
+    import json
+
+    monkeypatch.setattr(c, "OUTPUT_ROOT", tmp_path)
+    kw = dict(stages=(1, 2), seed=0, n_envs=2, n_steps=128, batch_size=64)
+    saves = []
+
+    class Stop(Exception):
+        pass
+
+    def stop_on_third(run, path):
+        saves.append(json.loads(path.with_suffix(".json").read_text())["num_timesteps"])
+        if len(saves) == 3:
+            raise Stop  # the container is reclaimed right after a resume-only save, past 25 %, before 50 %
+
+    pcts = []
+    with pytest.raises(Stop):
+        ppo.train("ppo_rl_16", total_steps=2048, resume_every=250, on_resume_save=stop_on_third,
+                  on_checkpoint=lambda r, p, _: pcts.append(p), **kw)
+    assert pcts == [0, 25] and 512 <= saves[-1] < 1024 and saves == sorted(saves)
+    st = json.loads(ppo.resume_path("ppo_rl_16").with_suffix(".json").read_text())
+    assert st["last_pct"] == 25 and st["num_timesteps"] == saves[-1]
+    seen = []
+    ppo.train("ppo_rl_16", total_steps=2048, resume=True, resume_every=250,
+              on_checkpoint=lambda r, p, _: seen.append(p), **kw)
+    assert seen == [50, 100]  # 25 % is not written again
+    log_dir = c.train_log_path("ppo_rl_16").parent
+    assert (log_dir / f"meta_resume_latest_{saves[-1]}.json").exists()
+    steps = [int(r["global_step"]) for r in csv.DictReader(open(c.train_log_path("ppo_rl_16")))]
+    assert steps == sorted(steps) and len(set(steps)) == len(steps)
+    final = json.loads(c.checkpoint_path("ppo_rl_16", 100).with_suffix(".json").read_text())
+    assert final["num_timesteps"] >= 2048 and final["episodes"] >= st["episodes"]
+
+
+@pytest.mark.slow
+def test_default_writes_no_resume_checkpoint(tmp_path, monkeypatch):
+    monkeypatch.setattr(c, "OUTPUT_ROOT", tmp_path)
+    ppo.train("ppo_def_16", stages=(1, 2), total_steps=600, seed=0, n_envs=2, n_steps=128, batch_size=64)
+    assert c.checkpoint_path("ppo_def_16", 100).exists() and not ppo.resume_path("ppo_def_16").exists()
