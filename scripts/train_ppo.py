@@ -84,6 +84,11 @@ def main():
     ap.add_argument("--git-push", action="store_true", help="commit and push every checkpoint")
     ap.add_argument("--resume", action="store_true", help="continue from the latest checkpoint of --run")
     ap.add_argument("--ent-coef", type=float, help="entropy bonus (default: ppo.ENT_COEF); recorded in meta.json")
+    ap.add_argument("--learning-rate", type=float, help="PPO learning rate (default: the kind's settings)")
+    ap.add_argument("--target-kl", type=float, help="PPO target_kl (default: the kind's settings)")
+    ap.add_argument("--map-k", type=float, help="kind map with --init-from only: replace k in the new run (EXP-08)")
+    ap.add_argument("--unfreeze-predictor", action="store_true",
+                    help="kind map with --init-from only: train the gain predictor's weights too (EXP-08)")
     ap.add_argument("--landing-bonus", type=float, default=0.0, help="training-only reward variant (decision 22)")
     ap.add_argument("--outage-keep", type=float, default=0.0, help="training-only reward variant (decision 22)")
     ap.add_argument("--init-from", help="<run>:<pct>: start from that checkpoint's model, stage and window")
@@ -108,7 +113,9 @@ def main():
           imitation={"workers": args.imitation_workers}, predictor=args.predictor,
           map_pretrain={"workers": args.map_workers}, zero_only=args.zero_only, resume_every=args.resume_every,
           on_resume_save=git_resume if args.git_push and args.resume_every else None,
-          **({} if args.ent_coef is None else {"ent_coef": args.ent_coef}))
+          map_k=args.map_k, unfreeze_predictor=args.unfreeze_predictor,
+          **{key: val for key, val in (("ent_coef", args.ent_coef), ("learning_rate", args.learning_rate),
+                                       ("target_kl", args.target_kl)) if val is not None})
 
 
 if __name__ == "__main__":

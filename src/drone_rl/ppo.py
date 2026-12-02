@@ -489,7 +489,7 @@ def train(run: str, *, stages=(1, 2, 3, 4), total_steps: int, seed: int = 0, n_e
           kind: str = "cnn", stage_levels: dict | None = None, redecide: str = "A",
           imitation: dict | None = None, predictor: str | None = None, map_pretrain: dict | None = None,
           zero_only: bool = False, resume_every: int | None = None, on_resume_save=None,
-          **model_overrides) -> None:
+          map_k: float | None = None, unfreeze_predictor: bool = False, **model_overrides) -> None:
     """Train `run` through `stages`; checkpoints at CHECKPOINT_PCTS, one log row per rollout.
 
     vec_env ("dummy" | "subproc"), on_checkpoint(run, pct, path) and resume are additions with defaults: the training
@@ -516,6 +516,12 @@ def train(run: str, *, stages=(1, 2, 3, 4), total_steps: int, seed: int = 0, n_e
     newest pct checkpoint has more steps. resume_latest is for continuing only: never evaluated or chosen. With
     resume_every=None nothing changes. The environments are reseeded with
     seed + checkpoint step, so a resumed run is reproducible but not identical to an uninterrupted one.
+    map_k / unfreeze_predictor (kind="map" with init_from only, EXP-08; the same command with resume=True continues
+    from the run's own checkpoints and only checks they match): the new run's 0 % checkpoint is the source
+    checkpoint with k replaced and / or the predictor's weights made trainable (and put in the optimizer). The
+    residual is untouched, so with a zero residual the deterministic choice does not depend on k. model_overrides
+    (e.g. learning_rate, ent_coef, target_kl) replace the stored PPO settings of an init_from model. Both and the
+    resulting k are written to meta.json and every checkpoint's state file.
     """
     torch.set_num_threads(TORCH_THREADS)
     stages = tuple(int(k) for k in stages)
@@ -530,6 +536,7 @@ def train(run: str, *, stages=(1, 2, 3, 4), total_steps: int, seed: int = 0, n_e
                              dict(gamma=GAMMA, n_steps=N_STEPS, batch_size=BATCH_SIZE, n_epochs=N_EPOCHS,
                                   ent_coef=ENT_COEF)), **model_overrides},
                 landing_bonus=landing_bonus, outage_keep=outage_keep, init_from=init_from,
+                **({"map_k": map_k, "unfreeze_predictor": bool(unfreeze_predictor)} if kind == "map" else {}),
                 stage_levels={str(k): list(v) for k, v in (stage_levels or {}).items()} or None,
                 **(meta_extra or {}))
     if kind not in ("cnn", "hl", "sel", "map"):
@@ -545,6 +552,8 @@ def train(run: str, *, stages=(1, 2, 3, 4), total_steps: int, seed: int = 0, n_e
         if not predictor:
             raise ValueError("kind='map' needs predictor=<path to the gain predictor>")
         extra_state["predictor"] = str(predictor)
+    if (map_k is not None or unfreeze_predictor) and (kind != "map" or init_from is None):
+        raise ValueError("map_k / unfreeze_predictor need kind='map' and init_from")
     found = _resume_source(run) if resume else None
     if resume and found is None:
         raise FileNotFoundError(f"no checkpoint with a state file to resume {run} from")
@@ -573,6 +582,11 @@ def train(run: str, *, stages=(1, 2, 3, 4), total_steps: int, seed: int = 0, n_e
                                      seed=seed, **model_overrides)
             model.set_random_seed(seed)
             model.num_timesteps = 0  # the new run counts its own steps
+            if kind == "map" and (map_k is not None or unfreeze_predictor):
+                model.policy.set_map(k=map_k, unfreeze_predictor=True if unfreeze_predictor else None,
+                                     lr=model.lr_schedule(1))
+                model.policy_kwargs = {**model.policy_kwargs, "k": model.policy._k,
+                                       "unfreeze_predictor": model.policy._unfreeze}
             print(f"[{run}] initialised from {init_from} (stage {cur.stage}, window {len(cur.window)})", flush=True)
         elif kind == "sel":
             model = make_sel_model(venv, seed=seed, **model_overrides)
@@ -620,6 +634,8 @@ def train(run: str, *, stages=(1, 2, 3, 4), total_steps: int, seed: int = 0, n_e
             del data
         else:
             model = (make_hl_model if kind == "hl" else make_model)(venv, seed=seed, **model_overrides)
+        if kind == "map":
+            _map_state(model, extra_state, log.parent / "meta.json")
         _save(model, run, 0, on_checkpoint, {**extra_state, "num_timesteps": 0, "stage_idx": cur.idx,
                                              "stages": list(stages), "window": [list(w) for w in cur.window],
                                              "episodes": 0, "elapsed": 0.0})
@@ -644,6 +660,12 @@ def train(run: str, *, stages=(1, 2, 3, 4), total_steps: int, seed: int = 0, n_e
         src = resume_path(run) if latest else c.checkpoint_path(run, pct)
         model = MaskablePPO.load(str(src), env=venv, device="cpu")
         model.num_timesteps = step  # set by load as well; explicit for clarity
+        if kind == "map":
+            _map_state(model, extra_state)
+            if (map_k is not None and float(map_k) != extra_state["k"]) or \
+                    (unfreeze_predictor and not extra_state["unfreeze_predictor"]):
+                raise ValueError(f"--resume with map_k={map_k} / unfreeze_predictor={unfreeze_predictor} differs from "
+                                 f"the checkpoint (k {extra_state['k']}, unfrozen {extra_state['unfreeze_predictor']})")
         after_pct = int(st.get("last_pct", 0)) if latest else int(pct)
         meta = c.run_meta(**args, resumed_from_pct=None if latest else pct, resumed_from_step=step,
                           resumed_from="resume_latest" if latest else f"p{int(pct):03d}")
@@ -666,6 +688,20 @@ def train(run: str, *, stages=(1, 2, 3, 4), total_steps: int, seed: int = 0, n_e
         venv.close()
     if cur.idx < len(stages) - 1:
         print(f"[{run}] finished on stage {cur.stage} without reaching stage {stages[-1]}", flush=True)
+
+
+def _map_state(model, extra_state: dict, meta_path: Path | None = None) -> None:
+    """Record the map policy's k and whether its predictor is trainable (state files, and meta.json if given)."""
+    net = model.policy.mlp_extractor
+    extra_state.update(k=float(net.k), unfreeze_predictor=bool(net.unfreeze))
+    if meta_path is not None and meta_path.exists():
+        meta = json.loads(meta_path.read_text())
+        meta["map_policy"] = {"k": float(net.k), "unfreeze_predictor": bool(net.unfreeze),
+                              "trainable_params": int(sum(p.numel() for p in model.policy.parameters()
+                                                          if p.requires_grad)),
+                              "learning_rate": float(model.lr_schedule(1)), "ent_coef": float(model.ent_coef),
+                              "target_kl": model.target_kl}
+        meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=2, default=str) + "\n")
 
 
 def _resume_source(run: str):
