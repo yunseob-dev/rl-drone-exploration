@@ -1,0 +1,14 @@
+{
+ "kind": "map",
+ "redecide": "B",
+ "predictor": "outputs/models/gainpred_s2/patch.pt",
+ "k": 41.55578041076661,
+ "num_timesteps": 0,
+ "stage_idx": 0,
+ "stages": [
+  4
+ ],
+ "window": [],
+ "episodes": 0,
+ "elapsed": 0.0
+}

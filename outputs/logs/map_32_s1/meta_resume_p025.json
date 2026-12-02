@@ -1,0 +1,52 @@
+{
+  "commit": "7b0b690fbe512c19c1afdc9789d0d10cb3c962bf",
+  "branch": "feat/train-s0",
+  "dirty": false,
+  "command": "scripts/train_ppo.py --run map_32_s1 --kind map --stages 4 --stage-levels 4:0.125:0.75 --redecide B --predictor outputs/models/gainpred_s1/patch.pt --seed 1 --total-steps 500000 --vec-env subproc --map-workers 4 --git-push --resume --resume-every 25000",
+  "python": "3.12.3",
+  "versions": {
+    "numpy": "2.5.5",
+    "gymnasium": "1.4.0",
+    "torch": "2.15.0+cu132",
+    "stable_baselines3": "2.9.2",
+    "sb3_contrib": "2.9.2"
+  },
+  "machine": {
+    "platform": "Linux-6.18.44-fc-v1098-x86_64-with-glibc2.39",
+    "cpus": 4
+  },
+  "time_utc": "2026-12-02T01:47:59+00:00",
+  "run": "map_32_s1",
+  "stages": [
+    4
+  ],
+  "total_steps": 500000,
+  "seed": 1,
+  "n_envs": 4,
+  "vec_env": "subproc",
+  "torch_threads": 2,
+  "kind": "map",
+  "redecide": "B",
+  "predictor": "outputs/models/gainpred_s1/patch.pt",
+  "settings": {
+    "gamma": 1.0,
+    "n_steps": 256,
+    "batch_size": 256,
+    "n_epochs": 5,
+    "ent_coef": 0.003,
+    "learning_rate": 0.0001,
+    "target_kl": 0.02
+  },
+  "landing_bonus": 0.0,
+  "outage_keep": 0.0,
+  "init_from": null,
+  "stage_levels": {
+    "4": [
+      0.125,
+      0.75
+    ]
+  },
+  "resumed_from_pct": 25,
+  "resumed_from_step": 125000,
+  "resumed_from": "p025"
+}

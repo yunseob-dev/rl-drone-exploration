@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import csv
 import json
+import os
 import time
 from collections import deque
 from pathlib import Path
@@ -118,12 +119,17 @@ class _TrainCallback(BaseCallback):
     """Feeds finished episodes to the curriculum, writes one log row per rollout, saves the 25 / 50 % checkpoints."""
 
     def __init__(self, run: str, curriculum: Curriculum, total_steps: int, on_checkpoint=None, *,
-                 after_pct: int = 0, episodes: int = 0, elapsed: float = 0.0, extra_state: dict | None = None):
+                 after_pct: int = 0, episodes: int = 0, elapsed: float = 0.0, extra_state: dict | None = None,
+                 resume_every: int | None = None, on_resume_save=None, start_step: int = 0):
         super().__init__()
         self.extra_state = dict(extra_state or {})
         self.run, self.cur, self.total = run, curriculum, total_steps
         self.on_checkpoint = on_checkpoint
         self.pending = [p for p in c.CHECKPOINT_PCTS if after_pct < p < 100]
+        self.last_pct = after_pct  # the newest pct checkpoint already written (resume_latest records it)
+        self.resume_every = int(resume_every) if resume_every else None
+        self.on_resume_save = on_resume_save
+        self.last_resume_save = start_step
         self.episodes = episodes
         self.elapsed0 = elapsed  # seconds already spent before a resume
         self.t0 = time.perf_counter()
@@ -136,7 +142,8 @@ class _TrainCallback(BaseCallback):
         """What --resume needs besides the model: curriculum, episode count, time spent."""
         return {**self.extra_state,
                 "num_timesteps": int(self.num_timesteps), "stage_idx": self.cur.idx, "stages": list(self.cur.stages),
-                "window": [list(w) for w in self.cur.window], "episodes": self.episodes, "elapsed": self.elapsed()}
+                "window": [list(w) for w in self.cur.window], "episodes": self.episodes, "elapsed": self.elapsed(),
+                "last_pct": self.last_pct}
 
     def _on_training_start(self) -> None:
         n = self.training_env.num_envs
@@ -158,7 +165,11 @@ class _TrainCallback(BaseCallback):
             self.ep_rew[i], self.ep_len[i] = 0.0, 0
         while self.pending and self.num_timesteps >= self.pending[0] * self.total / 100:
             pct = self.pending.pop(0)
+            self.last_pct = pct
             _save(self.model, self.run, pct, self.on_checkpoint, self.state())
+        if self.resume_every and self.num_timesteps - self.last_resume_save >= self.resume_every:
+            self.last_resume_save = int(self.num_timesteps)
+            _save_resume(self.model, self.run, self.state(), self.on_resume_save)
         return True
 
     def _on_rollout_end(self) -> None:
@@ -172,6 +183,25 @@ class _TrainCallback(BaseCallback):
 
 def _state_path(run: str, pct: int) -> Path:
     return c.checkpoint_path(run, pct).with_suffix(".json")
+
+
+def resume_path(run: str) -> Path:
+    """The resume-only checkpoint (train(..., resume_every=N)): never evaluated, never chosen."""
+    return c.checkpoint_path(run, 0).parent / "resume_latest.zip"
+
+
+def _save_resume(model, run: str, state: dict, on_resume_save=None) -> Path:
+    """Overwrite resume_latest.{zip,json} atomically (a crash mid-save leaves the previous pair intact)."""
+    path = resume_path(run)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_zip, tmp_json = path.with_name("resume_latest.tmp.zip"), path.with_name("resume_latest.tmp.json")
+    model.save(tmp_zip)
+    tmp_json.write_text(json.dumps(state, indent=1) + "\n")
+    os.replace(tmp_zip, path)
+    os.replace(tmp_json, path.with_suffix(".json"))
+    if on_resume_save is not None:
+        on_resume_save(run, path)
+    return path
 
 
 def _save(model, run: str, pct: int, on_checkpoint=None, state: dict | None = None) -> Path:
@@ -458,7 +488,8 @@ def train(run: str, *, stages=(1, 2, 3, 4), total_steps: int, seed: int = 0, n_e
           landing_bonus: float = 0.0, outage_keep: float = 0.0, init_from: str | None = None,
           kind: str = "cnn", stage_levels: dict | None = None, redecide: str = "A",
           imitation: dict | None = None, predictor: str | None = None, map_pretrain: dict | None = None,
-          zero_only: bool = False, **model_overrides) -> None:
+          zero_only: bool = False, resume_every: int | None = None, on_resume_save=None,
+          **model_overrides) -> None:
     """Train `run` through `stages`; checkpoints at CHECKPOINT_PCTS, one log row per rollout.
 
     vec_env ("dummy" | "subproc"), on_checkpoint(run, pct, path) and resume are additions with defaults: the training
@@ -479,7 +510,11 @@ def train(run: str, *, stages=(1, 2, 3, 4), total_steps: int, seed: int = 0, n_e
     0 % checkpoint, then MaskablePPO with SEL_SETTINGS. zero_only stops after the 0 % checkpoint (gate 1); the
     same command with resume=True later continues from it.
     resume=True continues from the latest checkpoint of `run` (model, curriculum stage and window, episode count);
-    rows of train.csv written after that checkpoint are dropped. The environments are reseeded with
+    rows of train.csv written after that checkpoint are dropped.
+    resume_every=N also overwrites checkpoints/<run>/resume_latest.{zip,json} every N steps (decisions for sel / map),
+    calling on_resume_save(run, path) after each; resume=True then continues from whichever of resume_latest and the
+    newest pct checkpoint has more steps. resume_latest is for continuing only: never evaluated or chosen. With
+    resume_every=None nothing changes. The environments are reseeded with
     seed + checkpoint step, so a resumed run is reproducible but not identical to an uninterrupted one.
     """
     torch.set_num_threads(TORCH_THREADS)
@@ -510,7 +545,7 @@ def train(run: str, *, stages=(1, 2, 3, 4), total_steps: int, seed: int = 0, n_e
         if not predictor:
             raise ValueError("kind='map' needs predictor=<path to the gain predictor>")
         extra_state["predictor"] = str(predictor)
-    found = _latest_checkpoint(run) if resume else None
+    found = _resume_source(run) if resume else None
     if resume and found is None:
         raise FileNotFoundError(f"no checkpoint with a state file to resume {run} from")
     if found is not None and found[0] == 100:
@@ -588,7 +623,8 @@ def train(run: str, *, stages=(1, 2, 3, 4), total_steps: int, seed: int = 0, n_e
         _save(model, run, 0, on_checkpoint, {**extra_state, "num_timesteps": 0, "stage_idx": cur.idx,
                                              "stages": list(stages), "window": [list(w) for w in cur.window],
                                              "episodes": 0, "elapsed": 0.0})
-        cb = _TrainCallback(run, cur, total_steps, on_checkpoint, extra_state=extra_state)
+        cb = _TrainCallback(run, cur, total_steps, on_checkpoint, extra_state=extra_state,
+                            resume_every=resume_every, on_resume_save=on_resume_save)
         if zero_only:
             venv.close()
             print(f"[{run}] stopped after the 0 % checkpoint (zero_only)", flush=True)
@@ -604,15 +640,22 @@ def train(run: str, *, stages=(1, 2, 3, 4), total_steps: int, seed: int = 0, n_e
         if cur.idx > 0:
             venv.env_method("set_stage", cur.stage, c.MIX_PREV)
         venv.seed(seed + step)
-        model = MaskablePPO.load(str(c.checkpoint_path(run, pct)), env=venv, device="cpu")
+        latest = pct == "latest"
+        src = resume_path(run) if latest else c.checkpoint_path(run, pct)
+        model = MaskablePPO.load(str(src), env=venv, device="cpu")
         model.num_timesteps = step  # set by load as well; explicit for clarity
-        meta = c.run_meta(**args, resumed_from_pct=pct, resumed_from_step=step)
-        (log.parent / f"meta_resume_p{pct:03d}.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2,
-                                                                            default=str) + "\n")
+        after_pct = int(st.get("last_pct", 0)) if latest else int(pct)
+        meta = c.run_meta(**args, resumed_from_pct=None if latest else pct, resumed_from_step=step,
+                          resumed_from="resume_latest" if latest else f"p{int(pct):03d}")
+        tag = f"latest_{step}" if latest else f"p{int(pct):03d}"
+        (log.parent / f"meta_resume_{tag}.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2,
+                                                                       default=str) + "\n")
         _truncate_log(log, step)
-        cb = _TrainCallback(run, cur, total_steps, on_checkpoint, after_pct=pct, episodes=int(st["episodes"]),
-                            elapsed=float(st["elapsed"]), extra_state=extra_state)
-        print(f"[{run}] resuming from {pct}% (step {step}, stage {cur.stage})", flush=True)
+        cb = _TrainCallback(run, cur, total_steps, on_checkpoint, after_pct=after_pct, episodes=int(st["episodes"]),
+                            elapsed=float(st["elapsed"]), extra_state=extra_state, resume_every=resume_every,
+                            on_resume_save=on_resume_save, start_step=step)
+        where = f"resume_latest (after {after_pct}%)" if latest else f"{pct}%"
+        print(f"[{run}] resuming from {where} (step {step}, stage {cur.stage})", flush=True)
     cb.verbose = 1
     try:
         remaining = total_steps - model.num_timesteps
@@ -623,6 +666,17 @@ def train(run: str, *, stages=(1, 2, 3, 4), total_steps: int, seed: int = 0, n_e
         venv.close()
     if cur.idx < len(stages) - 1:
         print(f"[{run}] finished on stage {cur.stage} without reaching stage {stages[-1]}", flush=True)
+
+
+def _resume_source(run: str):
+    """("latest" | pct, state): resume_latest when it holds more steps than the newest pct checkpoint, else that."""
+    found = _latest_checkpoint(run)
+    rp = resume_path(run)
+    if rp.exists() and rp.with_suffix(".json").exists() and (found is None or found[0] != 100):
+        st = json.loads(rp.with_suffix(".json").read_text())
+        if "num_timesteps" in st and (found is None or int(st["num_timesteps"]) > int(found[1]["num_timesteps"])):
+            return "latest", st
+    return found
 
 
 def _latest_checkpoint(run: str):

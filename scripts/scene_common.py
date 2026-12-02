@@ -204,11 +204,6 @@ def add_video_arg(ap) -> None:
     ap.add_argument("--no-video", action="store_true", help="skip the 3D videos (decision 20)")
 
 
-def end_note(trace) -> str:
-    """'LANDED, 7 left' / 'BATTERY OUT' for labels and titles."""
-    return f"LANDED, {trace.battery[-1]} left" if trace.success else "BATTERY OUT"
-
-
 GOAL_RGB = (230, 184, 0)  # the policy's chosen goal (gold), as on the 3D page
 CAND0_RGB = (142, 68, 173)  # candidate 0, the cell gainlos would pick (purple)
 
@@ -242,7 +237,7 @@ def pair_scene(out: Path, prefix: str, recs: dict, *, title: str, fake: bool, wi
         raise ValueError(f"records are not the same building and battery: {seeds}")
     given, decisions = traces or {}, decisions or {}
     traces = {lab: given[lab] if lab in given else replay_record(r) for lab, r in recs.items()}
-    labels = [f"{lab}: {end_note(tr)}" for lab, tr in traces.items()]
+    labels = list(traces)  # the end (LANDED / BATTERY OUT) shows only on the last frame, as in trace_frames
     mk = {lab: decision_marks(decisions[lab]) for lab in decisions}
     frames = record.side_by_side(list(traces.values()), labels, title=tag(title, fake),
                                  marks=[mk[lab][0] if lab in mk else None for lab in traces],
@@ -263,7 +258,7 @@ def pair_scene(out: Path, prefix: str, recs: dict, *, title: str, fake: bool, wi
             extra_frames = (longest - len(tr.cells)) * base["frames_per_step"]
             hold = {"hold": base["hold"] + extra_frames / base["fps"]}
             safe = "".join(ch if ch.isalnum() else "_" for ch in lab).strip("_")
-            video_title = tag(f"{lab}  {fam}:{seed}  {title.split('  ')[-1]}  {end_note(tr)}", fake)
+            video_title = tag(f"{lab}  {fam}:{seed}  {title.split('  ')[-1]}", fake)  # end only on the last frame
             video(tr, out, f"{prefix}{safe}_3d", fake=fake, stills="last", title=video_title,
                   decisions=decisions.get(lab),
                                what={"label": lab, "method": recs[lab].method, "run": recs[lab].run,
