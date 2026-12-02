@@ -45,5 +45,27 @@
       0.125,
       0.75
     ]
+  },
+  "map_pretrain": {
+    "samples": 26491,
+    "value_mse": 0.6111025214195251,
+    "rtg_var": 7.773520469665527,
+    "settings": {
+      "epochs": 20,
+      "batch_size": 256,
+      "learning_rate": 0.001,
+      "optimizer": "Adam",
+      "cached_context": true
+    },
+    "k": 41.55578041076661,
+    "k_target": 0.9,
+    "k_achieved_top_prob": 0.9000000357627869,
+    "episodes": 500,
+    "sample_p": 0.3,
+    "collect_workers": 4,
+    "real_decisions": 88293,
+    "mean_episode_return": 8.527105751580576,
+    "collect_seconds": 749.616216368,
+    "seconds": 800.362257209
   }
 }
