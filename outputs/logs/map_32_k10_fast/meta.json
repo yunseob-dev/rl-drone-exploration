@@ -1,0 +1,59 @@
+{
+  "commit": "2979cabf58ef32ece1cfeee0c6b8ad8c4673aa51",
+  "branch": "feat/train-s1",
+  "dirty": false,
+  "command": "scripts/train_ppo.py --kind map --stages 4 --stage-levels 4:0.125:0.75 --redecide B --predictor outputs/exp/exp06_map-patch-gain-prediction/models/patch.pt --seed 0 --vec-env subproc --init-from map_32:0 --map-k 10 --resume-every 25000 --git-push --total-steps 500000 --run map_32_k10_fast --learning-rate 1e-3 --ent-coef 0.01 --target-kl 0.05",
+  "python": "3.12.3",
+  "versions": {
+    "numpy": "2.5.5",
+    "gymnasium": "1.4.0",
+    "torch": "2.15.0+cu132",
+    "stable_baselines3": "2.9.2",
+    "sb3_contrib": "2.9.2"
+  },
+  "machine": {
+    "platform": "Linux-6.18.44-fc-v1098-x86_64-with-glibc2.39",
+    "cpus": 4
+  },
+  "time_utc": "2026-12-02T04:47:56+00:00",
+  "run": "map_32_k10_fast",
+  "stages": [
+    4
+  ],
+  "total_steps": 500000,
+  "seed": 0,
+  "n_envs": 4,
+  "vec_env": "subproc",
+  "torch_threads": 2,
+  "kind": "map",
+  "redecide": "B",
+  "predictor": "outputs/exp/exp06_map-patch-gain-prediction/models/patch.pt",
+  "settings": {
+    "gamma": 1.0,
+    "n_steps": 256,
+    "batch_size": 256,
+    "n_epochs": 5,
+    "ent_coef": 0.01,
+    "learning_rate": 0.001,
+    "target_kl": 0.05
+  },
+  "landing_bonus": 0.0,
+  "outage_keep": 0.0,
+  "init_from": "map_32:0",
+  "map_k": 10.0,
+  "unfreeze_predictor": false,
+  "stage_levels": {
+    "4": [
+      0.125,
+      0.75
+    ]
+  },
+  "map_policy": {
+    "k": 10.0,
+    "unfreeze_predictor": false,
+    "trainable_params": 42242,
+    "learning_rate": 0.001,
+    "ent_coef": 0.01,
+    "target_kl": 0.05
+  }
+}
