@@ -1,6 +1,6 @@
 {
  "slot0_rate": 0.45409429280397023,
- "pred_patch_agree": 0.4695143566111308,
+ "pred_patch_agree": 0.999822757887274,
  "decisions": 5692,
  "decisions_with_candidates": 5642,
  "pred_patch_compared": 5642,
@@ -58,6 +58,7 @@
   130
  ],
  "observed": true,
- "commit": "185325025a26c4f3e4348bd9018cb6cd3016c12f",
+ "predictor": "outputs/models/gainpred_s2/patch.pt",
+ "commit": "128a307e2981b8283fcd9faf3f344f98db358a45",
  "dirty": false
 }
