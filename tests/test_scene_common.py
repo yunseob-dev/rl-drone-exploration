@@ -171,3 +171,12 @@ def test_verdict_rounds_reads_exp03(tmp_path):
     assert min_diff == 0.03 and levels["L0.25"]["final"] == "supported"
     assert levels["L0.25"]["rounds"][0]["diffs"] == [(3000000, -0.05), (3000001, 0.07)]
     assert sg.level_key("L0.125") == "L0125"
+
+
+def test_design_history_check():
+    import scene_design_history as h
+
+    h.check("a", -9.234, -9.2, digits=1)
+    h.check("b", 3.597, 3.60)
+    with pytest.raises(SystemExit):
+        h.check("c", 3.62, 3.60)

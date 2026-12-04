@@ -146,3 +146,11 @@ def test_verdict_summary(tmp_path):
     ticks = [t.get_text() for t in ax.get_xticklabels()]
     assert "지지" in ticks[1] and "차이를 확인하지 못했다" in ticks[0]
     _save(fig, tmp_path, "g2s.png")
+
+
+def test_design_history(tmp_path):
+    stages = [{"title": f"{i}. t", "change": "c", "condition": "16칸", "source": "s", "return_rate": r,
+               "diffs": {"검증": d, **({"판정": d - 0.5} if i > 2 else {})}, "note": "n" if i > 2 else ""}
+              for i, (r, d) in enumerate([(0.25, -90.0), (0.97, -8.7), (1.0, 1.19), (1.0, 4.35)], 1)]
+    fig = plots.design_history(stages, note="note")
+    _save(fig, tmp_path, "dh.png")
