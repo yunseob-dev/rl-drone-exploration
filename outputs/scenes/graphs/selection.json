@@ -1,0 +1,101 @@
+{
+  "rule": "all records of the named sets; no choosing",
+  "chosen": {
+    "policy": "ppo:map_32:0",
+    "rule": "gainlos",
+    "reference": "ppo:sel_32:50",
+    "graph1_methods": [
+      "random",
+      "nearest",
+      "gainlos",
+      "ppo:sel_32:50",
+      "ppo:map_32:0",
+      "oracle"
+    ],
+    "levels": [
+      "L0.125",
+      "L0.25",
+      "L0.375",
+      "L0.5",
+      "L0.75",
+      "L1.0"
+    ],
+    "tight": [
+      "L0.125",
+      "L0.25",
+      "L0.375"
+    ],
+    "shield": null,
+    "run": null,
+    "verdict_source": "/home/user/rl-drone-exploration/outputs/exp/exp03_rl-vs-frontier/verdict.json",
+    "exp02_levels": null
+  },
+  "n_match": null,
+  "n_total": null,
+  "fake": false,
+  "verdicts": {
+    "L0.125": {
+      "final": "not_confirmed",
+      "rounds": [
+        {
+          "seedset": "hyp",
+          "n": 200,
+          "mean_policy": 0.3600794767837284,
+          "mean_rule": 0.330809439561265,
+          "mean_diff": 0.02927003722246342,
+          "n_pos": 134,
+          "n_neg": 66,
+          "n_tie": 0,
+          "p": 1.737586927936309e-06,
+          "verdict": "deferred"
+        },
+        {
+          "seedset": "hypx",
+          "n": 800,
+          "mean_policy": 0.35857562667772236,
+          "mean_rule": 0.3315009086711294,
+          "mean_diff": 0.027074718006592936,
+          "n_pos": 537,
+          "n_neg": 262,
+          "n_tie": 1,
+          "p": 1.2229511682027368e-22,
+          "verdict": "deferred"
+        }
+      ]
+    },
+    "L0.25": {
+      "final": "supported",
+      "rounds": [
+        {
+          "seedset": "hyp",
+          "n": 200,
+          "mean_policy": 0.694823370793342,
+          "mean_rule": 0.6502128595880926,
+          "mean_diff": 0.04461051120524938,
+          "n_pos": 131,
+          "n_neg": 68,
+          "n_tie": 1,
+          "p": 9.422495164348068e-06,
+          "verdict": "supported"
+        }
+      ]
+    },
+    "L0.375": {
+      "final": "supported",
+      "rounds": [
+        {
+          "seedset": "hyp",
+          "n": 200,
+          "mean_policy": 0.9143617833591382,
+          "mean_rule": 0.8803469205211109,
+          "mean_diff": 0.03401486283802738,
+          "n_pos": 141,
+          "n_neg": 59,
+          "n_tie": 0,
+          "p": 6.307981725354924e-09,
+          "verdict": "supported"
+        }
+      ]
+    }
+  }
+}
