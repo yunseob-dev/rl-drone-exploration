@@ -4,7 +4,7 @@
 
 **2026-12-01 이후 이어 받는 세션은 [`docs/dev/handoff/261201_first-training-results.md`](docs/dev/handoff/261201_first-training-results.md)를 먼저 읽는다** (첫 학습 결과, 산출물 위치, 다음에 정할 것). 작업 브랜치는 `develop`이다.
 
-`HANDOFF.md`는 2026-11-30 시점의 기록이라 고치지 않는다. 그 문서가 이 저장소의 `docs/plan/00-index.md`라고 부르는 것은 지금 `docs/research/STATUS.md`다. 그 밖의 `docs/plan/` 경로는 배관 저장소의 문서를 가리킨다.
+`HANDOFF.md`는 2026-11-30 시점의 기록이라 고치지 않는다 (2026-12-04 공개 전 정리로 로컬 경로와 사적인 인용만 지웠다). 그 문서가 이 저장소의 `docs/plan/00-index.md`라고 부르는 것은 지금 `docs/research/STATUS.md`다. 그 밖의 `docs/plan/` 경로는 배관 저장소의 문서를 가리킨다.
 
 ## Research References
 
