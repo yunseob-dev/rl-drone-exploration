@@ -21,58 +21,12 @@ from drone_rl import contract as c
 from drone_rl.env import DroneExploreEnv
 from drone_rl.evaluate import make_policy, parse_policy_spec
 from drone_rl.rollout import run_episode
-from drone_rl.select import sel_candidates
 
 SCENE = "scene11_select_choice"
 FAMILY, SEEDSET = "stage4", "val"
 
 
-class DecisionRecorder:
-    """Wraps a SelectPolicy and writes down, for every primitive call, the decision in effect: the candidates of
-    the last decision (rank order), the chosen goal (macro.target; None = return) and its rank. It only reads the
-    policy: candidates are recomputed with the same function and the same state the policy uses."""
-
-    needs_truth = False
-
-    def __init__(self, policy):
-        self.policy = policy
-        self.by_step: dict[int, dict] = {}
-        self.current = None
-        self.n_decisions = 0
-        self.n_other = 0  # decisions for a candidate other than 0
-
-    def __call__(self, obs, mask, state: c.ExploreState) -> int:
-        if state.steps == 0:
-            self.by_step, self.current, self.n_decisions, self.n_other = {}, None, 0, 0
-        decided = state.steps == 0 or self.policy.macro.needs_decision(state)
-        cand = sel_candidates(state, self.policy.table) if decided else None
-        action = self.policy(obs, mask, state)
-        if decided:
-            cells = [tuple(int(v) for v in cell) for cell in cand.cells]
-            goal = self.policy.macro.target
-            rank = cells.index(goal) if goal is not None else None
-            self.current = {"goal": goal, "cands": cells, "rank": rank}
-            self.n_decisions += 1
-            self.n_other += int(rank not in (0, None))
-        self.by_step[state.steps] = self.current
-        return action
-
-    def choice_steps(self) -> list[int]:
-        """Steps where a new decision chose a candidate other than 0."""
-        out, prev = [], None
-        for t in sorted(self.by_step):
-            d = self.by_step[t]
-            if d is not prev and d is not None and d["rank"] not in (0, None):
-                out.append(t)
-            prev = d
-        return out
-
-    def per_step(self, steps: int) -> list:
-        out, last = [], None
-        for t in range(steps + 1):
-            last = self.by_step.get(t, last)
-            out.append(last)
-        return out
+DecisionRecorder = sc.DecisionRecorder  # kept here for scripts and tests that import it from this scene
 
 
 def still_steps(choices: list[int], steps: int, parts: int = 3) -> list[int]:
