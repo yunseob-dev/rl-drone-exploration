@@ -138,7 +138,7 @@ def main(argv=None) -> None:
             save(plots.paired_bars(shown, min_diff=min_diff, title=f"{lv} · {r['seedset']} {r['n']}개"),
                  f"g2_paired_bars_{level_key(lv)}_{r['seedset']}.png")
     save(plots.verdict_summary(levels_v, min_diff=min_diff,
-                               title=f"{name_of(pspec)} − {name_of(rule)}: 빠듯한 배터리 세 수준의 판정"),
+                               title=f"짝 차이 (정책 - {rule}), 빠듯한 배터리 세 수준의 판정"),
          "g2_verdict_summary.png")
 
     # Graph 4: battery left on landing, at each tight level.

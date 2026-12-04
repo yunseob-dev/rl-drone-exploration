@@ -148,7 +148,7 @@ def verdict_summary(levels: dict, *, min_diff: float, title: str | None = None) 
     fig = Figure(figsize=(7.5, 4.5), constrained_layout=True)
     ax = fig.subplots()
     labels = list(levels)
-    width = 0.36
+    width = 0.4
     top = max([min_diff * 100] + [r["mean_diff"] * 100 for lv in levels.values() for r in lv["rounds"]])
     for i, lab in enumerate(labels):
         rounds = levels[lab]["rounds"]
@@ -157,8 +157,8 @@ def verdict_summary(levels: dict, *, min_diff: float, title: str | None = None) 
             v = r["mean_diff"] * 100
             ax.bar(x, v, width=width * 0.95, color=POS_RGB if j == 0 else "white", edgecolor=POS_RGB,
                    hatch=None if j == 0 else "//", linewidth=1.2)
-            ax.text(x, v + top * 0.02, f"{v:+.2f}%p\n{r['seedset']} {r['n']}개\n승 {r['n_pos']} / 패 {r['n_neg']}"
-                    f"\np = {r['p']:.1g}", ha="center", va="bottom", fontsize="x-small")
+            ax.text(x, v + top * 0.02, f"{v:+.2f}%p\n{r['seedset']} {r['n']}\n{r['n_pos']}승 {r['n_neg']}패\np={r['p']:.0e}",
+                    ha="center", va="bottom", fontsize=7)
     ax.axhline(min_diff * 100, color=CRITERION_RGB, linestyle=":", linewidth=1.4,
                label=f"판정 기준: 평균 차이 ≥ {min_diff * 100:+.0f}%p (그리고 승 > 패, p < 0.05)")
     ax.axhline(0, color="black", linewidth=0.8)
