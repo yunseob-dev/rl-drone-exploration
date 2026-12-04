@@ -1,0 +1,46 @@
+{
+  "commit": "5c320e6d44bf01c462480e0974d0c5a9af7aa838",
+  "branch": "feat/viz",
+  "dirty": false,
+  "command": "scripts/scene_graph3.py",
+  "python": "3.12.3",
+  "versions": {
+    "numpy": "2.5.5",
+    "gymnasium": "1.4.0",
+    "torch": "2.15.0+cu132",
+    "stable_baselines3": "2.9.2",
+    "sb3_contrib": "2.9.2",
+    "matplotlib": "3.11.2"
+  },
+  "machine": {
+    "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
+    "cpus": 4
+  },
+  "time_utc": "2026-12-04T02:25:27+00:00",
+  "scene": "graph3_learning_curves",
+  "left_runs": [
+    "ppo_curr_16",
+    "hl_curr_16"
+  ],
+  "right_runs": [
+    "sel_32",
+    "sel_32_s1",
+    "sel_32_s2"
+  ],
+  "select_levels": [
+    "L0.25",
+    "L0.625",
+    "L1.0"
+  ],
+  "sources": [
+    "EXP-05 결과 7.3·7.5",
+    "docs/dev/handoff/261201_first-training-results.md 4절",
+    "EXP-04 결과 3절"
+  ],
+  "left_x": "episodes",
+  "right_x": "global_step (decisions)",
+  "outputs": [
+    "g3_learning_curves.png",
+    "numbers.json"
+  ]
+}

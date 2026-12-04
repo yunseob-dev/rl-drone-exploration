@@ -1,0 +1,111 @@
+{
+  "left": {
+    "ppo_curr_16": {
+      "promotion_episodes": [
+        12594.0
+      ],
+      "promotion_global_step_between": [
+        921600.0,
+        925696.0
+      ],
+      "last_return_rate": 0.56,
+      "episodes": 16883.0,
+      "global_step_last": 1503232.0
+    },
+    "hl_curr_16": {
+      "promotion_episodes": [
+        212.0
+      ],
+      "promotion_global_step_between": [
+        1024.0,
+        2048.0
+      ],
+      "last_return_rate": 1.0,
+      "episodes": 9356.0,
+      "global_step_last": 200704.0
+    }
+  },
+  "right": {
+    "sel_32": {
+      "checkpoints": [
+        {
+          "pct": 0,
+          "decisions": 0.0,
+          "selection_value": 0.8769256388615464
+        },
+        {
+          "pct": 25,
+          "decisions": 175000.0,
+          "selection_value": 0.8785271514895495
+        },
+        {
+          "pct": 50,
+          "decisions": 350000.0,
+          "selection_value": 0.8827466338046642
+        },
+        {
+          "pct": 100,
+          "decisions": 700416.0,
+          "selection_value": 0.8815615516604726
+        }
+      ],
+      "window_last_eff": 0.8452138118122757
+    },
+    "sel_32_s1": {
+      "checkpoints": [
+        {
+          "pct": 0,
+          "decisions": 0.0,
+          "selection_value": 0.8782291519861339
+        },
+        {
+          "pct": 25,
+          "decisions": 175000.0,
+          "selection_value": 0.8779385128142613
+        },
+        {
+          "pct": 50,
+          "decisions": 350000.0,
+          "selection_value": 0.8785032440336057
+        },
+        {
+          "pct": 100,
+          "decisions": 700416.0,
+          "selection_value": 0.8825965019339378
+        }
+      ],
+      "window_last_eff": 0.8412959040902338
+    },
+    "sel_32_s2": {
+      "checkpoints": [
+        {
+          "pct": 0,
+          "decisions": 0.0,
+          "selection_value": 0.8784593675991612
+        },
+        {
+          "pct": 25,
+          "decisions": 175000.0,
+          "selection_value": 0.8754859788959779
+        },
+        {
+          "pct": 50,
+          "decisions": 350000.0,
+          "selection_value": 0.8804263698552278
+        },
+        {
+          "pct": 100,
+          "decisions": 700416.0,
+          "selection_value": 0.8780552511824903
+        }
+      ],
+      "window_last_eff": 0.8427370322752192
+    }
+  },
+  "gainlos_selection_value": 0.8768883708391927,
+  "gainlos_per_level": {
+    "L0.25": 0.6454546984214592,
+    "L0.625": 0.9859576404738917,
+    "L1.0": 0.9992527736222273
+  }
+}
