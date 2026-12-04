@@ -154,3 +154,13 @@ def test_design_history(tmp_path):
               for i, (r, d) in enumerate([(0.25, -90.0), (0.97, -8.7), (1.0, 1.19), (1.0, 4.35)], 1)]
     fig = plots.design_history(stages, note="note")
     _save(fig, tmp_path, "dh.png")
+
+
+def test_learning_panels(tmp_path):
+    left = {"a": {"x": [1, 2, 3], "y": [0.1, 0.5, 0.9], "promotions": [2]}}
+    right = {"s0": {"x": [0, 10, 20], "y": [0.8, 0.85, 0.86]}}
+    fig = plots.learning_panels(left, right, left_xlabel="판", left_ylabel="귀환", right_xlabel="결정",
+                                right_ylabel="유효", right_points={"s0": [(0, 0.87, "0%"), (20, 0.88, "100%")]},
+                                right_line=("gainlos", 0.877), note="n")
+    assert fig.axes[0].get_xlabel() == "판" and fig.axes[1].get_xlabel() == "결정"
+    _save(fig, tmp_path, "g3.png")

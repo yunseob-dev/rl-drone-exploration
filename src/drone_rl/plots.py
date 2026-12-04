@@ -28,6 +28,7 @@ POS_RGB, NEG_RGB, TIE_RGB = "#4C72B0", "#C44E52", "#8C8C8C"
 VERDICT_KO = {"supported": "지지", "rejected": "기각", "deferred": "보류", "undecidable": "판정할 수 없음",
               "not_confirmed": "차이를 확인하지 못했다"}
 CRITERION_RGB = "#C44E52"
+PROMOTE_LINE = c.PROMOTE_RETURN_RATE  # the return-rate line of gate 3 and of promotion
 
 _font_done = False
 
@@ -324,6 +325,56 @@ def design_history(stages: list[dict], *, note: str = "", clip: float = -15.0) -
     ax_d.legend(handles=handles + ax_d.get_legend_handles_labels()[0], fontsize="x-small", loc="lower right")
     for ax in (ax_ret, ax_d):
         ax.grid(axis="y", alpha=0.3)
+    if note:
+        fig.supxlabel(note, fontsize="small", color="#444444")
+    return fig
+
+
+# --- Graph 3 (two panels, video-plan.md 2026-12-04).
+
+def learning_panels(left: dict, right: dict, *, left_xlabel: str, left_ylabel: str, right_xlabel: str,
+                    right_ylabel: str, right_points: dict | None = None, right_line: tuple | None = None,
+                    left_title: str | None = None, right_title: str | None = None, note: str = "") -> Figure:
+    """Two learning-curve panels, each with its own x unit (written on its axis).
+
+    left / right: {label: {"x": [...], "y": [...], "promotions": [x, ...]}} — lines; promotions are drawn as
+    vertical marks with "승급". right_points: {label: [(x, y, text), ...]} drawn as markers in the colour of the
+    line with that label. right_line: (label, y) a horizontal reference line. Nothing is computed here.
+    """
+    setup_fonts()
+    fig = Figure(figsize=(12.5, 4.8), constrained_layout=True)
+    ax_l, ax_r = fig.subplots(1, 2)
+    for i, (lab, d) in enumerate(left.items()):
+        col = _colour(i)
+        ax_l.plot(d["x"], d["y"], color=col, label=lab, linewidth=1.4)
+        for x in d.get("promotions", []):
+            ax_l.axvline(x, color=col, linestyle="--", linewidth=0.9, alpha=0.8)
+            ax_l.annotate("승급", (x, 0.02), xytext=(3, 0), textcoords="offset points", fontsize="x-small", color=col)
+    ax_l.axhline(PROMOTE_LINE, color="grey", linestyle=":", linewidth=0.9, label=f"관문 3 기준 {PROMOTE_LINE:g}")
+    ax_l.set_ylim(0, 1.05)
+    ax_l.set_xlabel(left_xlabel)
+    ax_l.set_ylabel(left_ylabel)
+    colours = {}
+    for i, (lab, d) in enumerate(right.items()):
+        col = _colour(i + len(left))
+        colours[lab] = col
+        ax_r.plot(d["x"], d["y"], color=col, label=lab, linewidth=1.0, alpha=0.8)
+    for lab, pts in (right_points or {}).items():
+        col = colours.get(lab, "black")
+        ax_r.plot([p[0] for p in pts], [p[1] for p in pts], "o", color=col, markeredgecolor="black",
+                  markersize=6, zorder=5)
+        for x, y, text in pts:
+            if text:
+                ax_r.annotate(text, (x, y), xytext=(0, 6), textcoords="offset points", ha="center", fontsize=6)
+    if right_line is not None:
+        ax_r.axhline(right_line[1], color="black", linestyle="--", linewidth=1.0, label=right_line[0])
+    ax_r.set_xlabel(right_xlabel)
+    ax_r.set_ylabel(right_ylabel)
+    for ax, title in ((ax_l, left_title), (ax_r, right_title)):
+        ax.grid(alpha=0.3)
+        ax.legend(loc="lower right", fontsize="x-small")
+        if title:
+            ax.set_title(title, fontsize="medium")
     if note:
         fig.supxlabel(note, fontsize="small", color="#444444")
     return fig
