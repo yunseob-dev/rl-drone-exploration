@@ -615,6 +615,8 @@ plots.battery_curve(records_by_label, *, summarize=None, dashed=()) -> Figure   
 plots.paired_bars(verdict, *, min_diff=None, title=None) -> Figure   # paired_verdict의 결과 dict. min_diff를 주면 판정 기준선
 plots.verdict_summary(levels, *, min_diff, title=None) -> Figure       # 수준별 라운드의 짝 차이 평균 막대와 최종 판정 (verdict.json의 levels)
 plots.training_curve(run) -> Figure
+plots.learning_panels(left, right, *, left_xlabel, left_ylabel, right_xlabel, right_ylabel, right_points=None,
+                      right_line=None, left_title=None, right_title=None, note="") -> Figure   # 가로축 단위가 다른 학습 곡선 두 칸. 기준선 contract.PROMOTE_RETURN_RATE
 plots.margin_hist(records_by_label) -> Figure        # dict[str, list[EpisodeRecord]]
 plots.height_hist(traces_by_label) -> Figure         # dict[str, list[EpisodeTrace]]
 viewer.build_payload(trace, *, title=None, decisions=None) -> dict   # 3D 화면이 읽는 JSON
