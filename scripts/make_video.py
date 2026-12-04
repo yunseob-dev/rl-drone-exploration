@@ -13,7 +13,7 @@ Storyboard:
 - A segment lasts end - start seconds. Its visuals play one after another; if they are shorter than the segment the
   last frame is held, if longer they are cut at the segment's end.
 - card: black background, the text centred (the first line larger). clip: scaled to fit (aspect kept, black bars;
-  in a segment with subtitles, above the subtitle band),
+  below the segment title and above the subtitle band, so neither covers the picture),
   played at `speed`; held on its last frame when shorter than `seconds`, cut when longer. still: scaled to fit.
 - subtitles: `t` is seconds from the segment's start. Each one shows until the next subtitle's t or the segment's
   end, on a translucent band at the bottom. The segment title is shown small at the top right.
@@ -44,6 +44,7 @@ FADE = 0.3  # seconds of fade from black at the start of each segment
 SUB_BAND = 0.14  # subtitle band height as a share of the frame height
 SUB_ALPHA = 0.6  # opacity of the subtitle band
 TITLE_SIZE = 0.03  # segment title font size as a share of the frame height
+TITLE_PAD = 0.012  # padding around the segment title, as a share of the frame height
 SUB_SIZE = 0.045
 CARD_SIZES = (0.075, 0.045)  # first line, other lines
 CRF = "23"  # x264 quality; raise to shrink the file
@@ -79,17 +80,22 @@ class Fonts:
 
 # --- Pictures.
 
-def fit(img: np.ndarray, w: int, h: int, area_h: int | None = None) -> np.ndarray:
-    """Scale an RGB image to fit w x area_h (default h) with its aspect kept, centred in that area at the top of
-    a w x h black frame (the rest of the frame is left for subtitles)."""
-    area_h = h if area_h is None else area_h
+def fit(img: np.ndarray, w: int, h: int, area: tuple[int, int] | None = None) -> np.ndarray:
+    """Scale an RGB image to fit the rows area = (top, bottom) of a w x h black frame (default the whole frame),
+    aspect kept and centred there. The rows outside are left for the segment title and the subtitles."""
+    top, bottom = (0, h) if area is None else area
     im = Image.fromarray(img[..., :3].astype(np.uint8))
-    scale = min(w / im.width, area_h / im.height)
+    scale = min(w / im.width, (bottom - top) / im.height)
     nw, nh = max(1, round(im.width * scale)), max(1, round(im.height * scale))
     im = im.resize((nw, nh), Image.LANCZOS)
     out = Image.new("RGB", (w, h))
-    out.paste(im, ((w - nw) // 2, (area_h - nh) // 2))
+    out.paste(im, ((w - nw) // 2, top + (bottom - top - nh) // 2))
     return np.asarray(out)
+
+
+def title_band(h: int) -> int:
+    """Rows at the top taken by the segment title box (overlay draws it there)."""
+    return round(TITLE_SIZE * h) + 4 * round(TITLE_PAD * h)
 
 
 def wrap(draw: ImageDraw.ImageDraw, text: str, font, width: int) -> list[str]:
@@ -133,7 +139,7 @@ def overlay(frame: np.ndarray, title: str | None, subtitle: str | None, fonts: F
     if title:
         font = fonts.at(TITLE_SIZE)
         tw = d.textlength(title, font=font)
-        pad = round(0.012 * h)
+        pad = round(TITLE_PAD * h)
         d.rectangle((w - tw - 3 * pad, pad, w - pad, pad + font.size + 2 * pad), fill=(0, 0, 0, 110))
         d.text((w - tw - 2 * pad, 2 * pad), title, font=font, fill=(255, 255, 255, 230))
     if subtitle:
@@ -192,8 +198,9 @@ class Clip:
             self.reader.close()
 
 
-def visual_frames(v: dict, *, root: Path, w: int, h: int, fps: int, fonts: Fonts, area_h: int | None = None):
-    """Yield the visual's frames for its `seconds`. Clips and stills fit in the top w x area_h (cards use it all)."""
+def visual_frames(v: dict, *, root: Path, w: int, h: int, fps: int, fonts: Fonts,
+                  area: tuple[int, int] | None = None):
+    """Yield the visual's frames for its `seconds`. Clips and stills fit in the rows `area` (cards use them all)."""
     n = round(float(v["seconds"]) * fps)
     kind = v["kind"]
     if kind == "card":
@@ -201,7 +208,7 @@ def visual_frames(v: dict, *, root: Path, w: int, h: int, fps: int, fonts: Fonts
         for _ in range(n):
             yield img
     elif kind == "still":
-        img = fit(iio2.imread(root / v["path"]), w, h, area_h)
+        img = fit(iio2.imread(root / v["path"]), w, h, area)
         for _ in range(n):
             yield img
     elif kind == "clip":
@@ -212,7 +219,7 @@ def visual_frames(v: dict, *, root: Path, w: int, h: int, fps: int, fonts: Fonts
             for k in range(n):
                 src = clip.at(k / fps * speed)
                 if src is not last:
-                    last, img = src, fit(src, w, h, area_h)
+                    last, img = src, fit(src, w, h, area)
                 yield img
         finally:
             clip.close()
@@ -259,9 +266,10 @@ def subtitle_at(subs: list[dict], t: float) -> str | None:
 def segment_frames(s: dict, *, root: Path, w: int, h: int, fps: int, fonts: Fonts):
     n = round((s["end"] - s["start"]) * fps)
     fade_n = round(FADE * fps)
-    area_h = h - round(SUB_BAND * h) if s.get("subtitles") else h  # keep pictures clear of the subtitle band
+    # pictures sit between the segment title (top) and the subtitle band (bottom), so neither covers them
+    area = (title_band(h) if s.get("title") else 0, h - round(SUB_BAND * h) if s.get("subtitles") else h)
     gen = (f for v in s.get("visuals", [])
-           for f in visual_frames(v, root=root, w=w, h=h, fps=fps, fonts=fonts, area_h=area_h))
+           for f in visual_frames(v, root=root, w=w, h=h, fps=fps, fonts=fonts, area=area))
     last = np.zeros((h, w, 3), np.uint8)
     subs = s.get("subtitles", [])
     for k in range(n):
