@@ -25,6 +25,7 @@ from drone_rl import plots
 from drone_rl.evaluate import load_records, summarize
 
 DPI = 150
+POINT_SPREAD = 0.012  # horizontal offset between the seeds' checkpoint points, as a share of the training length
 LEFT_RUNS = {"한 칸씩 행동 (ppo_curr_16)": "ppo_curr_16", "탐사 지점 고르기 (hl_curr_16)": "hl_curr_16"}
 RIGHT_RUNS = {"sel_32 (seed 0)": "sel_32", "sel_32_s1 (seed 1)": "sel_32_s1", "sel_32_s2 (seed 2)": "sel_32_s2"}
 SELECT_LEVELS = ("L0.25", "L0.625", "L1.0")  # the selection value's levels (EXP-03 5절, EXP-05 7.5)
@@ -99,16 +100,20 @@ def main() -> None:
     gainlos_value = sum(gl.values()) / len(gl)
 
     right, points = {}, {}
-    for lab, run in RIGHT_RUNS.items():
+    total = max(json.loads(c.checkpoint_path(run, c.CHECKPOINT_PCTS[-1]).with_suffix(".json").read_text())["num_timesteps"]
+                for run in RIGHT_RUNS.values())
+    for i, (lab, run) in enumerate(RIGHT_RUNS.items()):
+        shift = (i - (len(RIGHT_RUNS) - 1) / 2) * POINT_SPREAD * total  # seeds side by side at each checkpoint
         right[lab] = series(read_log(run), "global_step", "eff_coverage_mean")
         pts = []
         for k, pct in enumerate(c.CHECKPOINT_PCTS):
             value = sum(mean_eff(f"{run}_p{pct:03d}", lv) for lv in SELECT_LEVELS) / len(SELECT_LEVELS)
             check(f"{run} {pct}% selection value", value, DOC_SELECT[run][k])
             meta = json.loads(c.checkpoint_path(run, pct).with_suffix(".json").read_text())
-            pts.append((float(meta["num_timesteps"]), value, f"{pct}%"))
+            pts.append((float(meta["num_timesteps"]) + shift, value, f"{pct}%" if i == len(RIGHT_RUNS) // 2 else ""))
         points[lab] = pts
-        numbers["right"][run] = {"checkpoints": [{"pct": p[2], "decisions": p[0], "selection_value": p[1]} for p in pts],
+        numbers["right"][run] = {"checkpoints": [{"pct": pct, "decisions": p[0] - shift, "selection_value": p[1]}
+                                                 for pct, p in zip(c.CHECKPOINT_PCTS, pts)],
                                  "window_last_eff": right[lab]["y"][-1]}
     numbers["gainlos_selection_value"] = gainlos_value
     numbers["gainlos_per_level"] = gl
@@ -120,7 +125,7 @@ def main() -> None:
         left_title="귀환을 배우는가: 16칸, 학습 중 (확률적)",
         right_title="sel_32 세 seed: 선: 학습 창 (최근 100판, 확률적) / 점: 검증 체크포인트",
         note=f"점과 gainlos 선 = 검증 건물 50개, 결정적, {' · '.join(SELECT_LEVELS)} 평균 (고르기 값). "
-             "선 = 학습 중 32칸, 배터리 L0.125~L0.75. map_32는 그리지 않는다.")
+             "선 = 학습 중 32칸, 배터리 L0.125~L0.75. 체크포인트 점은 seed끼리 조금 옆으로 띄웠다. map_32는 그리지 않는다.")
     fig.savefig(out / "g3_learning_curves.png", dpi=DPI)
     (out / "numbers.json").write_text(json.dumps(numbers, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     c.write_run_meta(out, scene="graph3_learning_curves", left_runs=list(LEFT_RUNS.values()),

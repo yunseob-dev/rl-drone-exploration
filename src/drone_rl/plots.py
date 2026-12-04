@@ -349,9 +349,9 @@ def learning_panels(left: dict, right: dict, *, left_xlabel: str, left_ylabel: s
         ax_l.plot(d["x"], d["y"], color=col, label=lab, linewidth=1.4)
         for x in d.get("promotions", []):
             ax_l.axvline(x, color=col, linestyle="--", linewidth=0.9, alpha=0.8)
-            ax_l.annotate("승급", (x, 0.02), xytext=(3, 0), textcoords="offset points", fontsize="x-small", color=col)
+            ax_l.annotate("승급", (x, 1.0), xytext=(3, -10), textcoords="offset points", fontsize="x-small", color=col)
     ax_l.axhline(PROMOTE_LINE, color="grey", linestyle=":", linewidth=0.9, label=f"관문 3 기준 {PROMOTE_LINE:g}")
-    ax_l.set_ylim(0, 1.05)
+    ax_l.set_ylim(0, 1.08)
     ax_l.set_xlabel(left_xlabel)
     ax_l.set_ylabel(left_ylabel)
     colours = {}
