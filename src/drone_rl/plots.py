@@ -24,7 +24,9 @@ from . import contract as c  # noqa: E402
 KOREAN_FONTS = ("AppleSDGothicNeo", "NanumGothic", "Noto Sans CJK KR")  # looked up in this order
 COLOURS = ("#4C72B0", "#DD8452", "#55A868", "#C44E52", "#8172B3", "#937860", "#DA8BC3", "#8C8C8C")
 POS_RGB, NEG_RGB, TIE_RGB = "#4C72B0", "#C44E52", "#8C8C8C"
-VERDICT_KO = {"supported": "지지", "rejected": "기각", "deferred": "보류", "undecidable": "판정할 수 없음"}
+VERDICT_KO = {"supported": "지지", "rejected": "기각", "deferred": "보류", "undecidable": "판정할 수 없음",
+              "not_confirmed": "차이를 확인하지 못했다"}
+CRITERION_RGB = "#C44E52"
 
 _font_done = False
 
@@ -106,8 +108,11 @@ def battery_curve(records_by_label: dict, *, summarize: Callable | None = None, 
 
 # --- Graph 2: paired differences per building.
 
-def paired_bars(verdict: dict) -> Figure:
-    """Bars of (policy - rule) effective coverage per building, from paired_verdict's "diffs", smallest first."""
+def paired_bars(verdict: dict, *, min_diff: float | None = None, title: str | None = None) -> Figure:
+    """Bars of (policy - rule) effective coverage per building, from paired_verdict's "diffs", smallest first.
+
+    min_diff (optional) draws the verdict criterion as a line; title (optional) goes before the counts.
+    """
     setup_fonts()
     diffs = sorted(verdict["diffs"], key=lambda sd: (sd[1], sd[0]))
     vals = [d for _, d in diffs]
@@ -118,15 +123,54 @@ def paired_bars(verdict: dict) -> Figure:
     ax.axhline(0.0, color="black", linewidth=0.8)
     ax.axhline(verdict["mean_diff"], color="black", linestyle="--", linewidth=0.8,
                label=f"평균 차이 {verdict['mean_diff']:+.3f}")
+    if min_diff is not None:
+        ax.axhline(min_diff, color=CRITERION_RGB, linestyle=":", linewidth=1.2,
+                   label=f"판정 기준 평균 차이 ≥ {min_diff:+.2f}")
     ax.set_xlim(-0.5, max(len(vals), 1) - 0.5)
     ax.set_xticks([])
     ax.set_xlabel(f"건물 (차이 순서, {verdict['n']}개)")
     ax.set_ylabel("유효 탐사율 차이 (정책 - 규칙)")
     ax.legend(loc="upper left", fontsize="small")
     word = VERDICT_KO.get(verdict["verdict"], str(verdict["verdict"]))
-    ax.set_title(f"이긴 건물 {verdict['n_pos']} · 진 건물 {verdict['n_neg']} · 같음 {verdict['n_tie']}"
+    head = f"{title}   " if title else ""
+    ax.set_title(f"{head}이긴 건물 {verdict['n_pos']} · 진 건물 {verdict['n_neg']} · 같음 {verdict['n_tie']}"
                  f"   부호 검정 p = {verdict['p']:.3g}   판정: {word}")
     ax.grid(axis="y", alpha=0.3)
+    return fig
+
+
+def verdict_summary(levels: dict, *, min_diff: float, title: str | None = None) -> Figure:
+    """The verdict at each tight level as bars of the mean paired difference in %p, one bar per round
+    (the first seed set solid, an extra-sample round hatched), the criterion as a line, and the final verdict
+    under each level. levels: {label: {"rounds": [{"seedset", "n", "mean_diff", "n_pos", "n_neg", "p"}, ...],
+    "final": verdict key}} as in EXP-03's verdict.json. Nothing is recomputed."""
+    setup_fonts()
+    fig = Figure(figsize=(7.5, 4.5), constrained_layout=True)
+    ax = fig.subplots()
+    labels = list(levels)
+    width = 0.4
+    top = max([min_diff * 100] + [r["mean_diff"] * 100 for lv in levels.values() for r in lv["rounds"]])
+    for i, lab in enumerate(labels):
+        rounds = levels[lab]["rounds"]
+        for j, r in enumerate(rounds):
+            x = i + (j - (len(rounds) - 1) / 2) * width
+            v = r["mean_diff"] * 100
+            ax.bar(x, v, width=width * 0.95, color=POS_RGB if j == 0 else "white", edgecolor=POS_RGB,
+                   hatch=None if j == 0 else "//", linewidth=1.2)
+            ax.text(x, v + top * 0.02, f"{v:+.2f}%p\n{r['seedset']} {r['n']}\n{r['n_pos']}승 {r['n_neg']}패\np={r['p']:.0e}",
+                    ha="center", va="bottom", fontsize=7)
+    ax.axhline(min_diff * 100, color=CRITERION_RGB, linestyle=":", linewidth=1.4,
+               label=f"판정 기준: 평균 차이 ≥ {min_diff * 100:+.0f}%p (그리고 승 > 패, p < 0.05)")
+    ax.axhline(0, color="black", linewidth=0.8)
+    ax.set_xticks(range(len(labels)))
+    ax.set_xticklabels([f"{lab}\n판정: {VERDICT_KO.get(levels[lab]['final'], levels[lab]['final'])}"
+                        for lab in labels])
+    ax.set_ylim(min(0.0, ax.get_ylim()[0]), top * 1.55)
+    ax.set_ylabel("유효 탐사율 짝 차이 평균 (%p)")
+    ax.legend(loc="upper left", fontsize="small")
+    ax.grid(axis="y", alpha=0.3)
+    if title:
+        ax.set_title(title)
     return fig
 
 

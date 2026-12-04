@@ -155,3 +155,19 @@ def test_pair_scene_does_not_tell_the_end_early(tmp_path, monkeypatch):
         parser=record_viewer.parser, hstack_videos=lambda *a, **k: 0))
     sc.pair_scene(tmp_path, "p_", {"a": rec}, title="fixture  B8", fake=True, traces={"a": tr})
     assert seen and not any("LANDED" in s or "BATTERY OUT" in s or "left" in s for s in seen)
+
+
+def test_verdict_rounds_reads_exp03(tmp_path):
+    import json
+
+    import scene_graphs as sg
+
+    v = {"criteria": {"min_diff": 0.03}, "levels": {"L0250": {"rule": "gainlos", "final": "supported", "rounds": [
+        {"seedset": "hyp", "n": 2, "mean_diff": 0.01, "n_pos": 1, "n_neg": 1, "n_tie": 0, "p": 1.0,
+         "verdict": "supported"}]}}}
+    (tmp_path / "verdict.json").write_text(json.dumps(v))
+    (tmp_path / "diffs_L0250_hyp.csv").write_text("seed,diff\n3000000,-0.05\n3000001,0.07\n")
+    levels, min_diff = sg.verdict_rounds(tmp_path / "verdict.json", ["L0.25"])
+    assert min_diff == 0.03 and levels["L0.25"]["final"] == "supported"
+    assert levels["L0.25"]["rounds"][0]["diffs"] == [(3000000, -0.05), (3000001, 0.07)]
+    assert sg.level_key("L0.125") == "L0125"

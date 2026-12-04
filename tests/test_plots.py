@@ -127,3 +127,22 @@ def test_battery_curve_dashed(tmp_path):
     fig = plots.battery_curve(_records(), summarize=_fake_summarize, dashed=["ppo"])
     styles = {line.get_label(): line.get_linestyle() for line in fig.axes[0].lines}
     assert styles["ppo"] == "--" and styles["nearest"] == "-"
+
+
+def test_paired_bars_with_criterion(tmp_path):
+    fig = plots.paired_bars({**_verdict(), "verdict": "not_confirmed"}, min_diff=0.03, title="L0.125 · hyp 6개")
+    assert "차이를 확인하지 못했다" in fig.axes[0].get_title() and "L0.125" in fig.axes[0].get_title()
+    _save(fig, tmp_path, "g2c.png")
+
+
+def test_verdict_summary(tmp_path):
+    r = {k: v for k, v in _verdict().items() if k != "diffs"}
+    levels = {"L0.125": {"rounds": [{**r, "seedset": "hyp"}, {**r, "seedset": "hypx", "n": 800}],
+                         "final": "not_confirmed"},
+              "L0.25": {"rounds": [{**r, "seedset": "hyp", "mean_diff": 0.0446}], "final": "supported"}}
+    fig = plots.verdict_summary(levels, min_diff=0.03, title="t")
+    ax = fig.axes[0]
+    assert len(ax.patches) == 3
+    ticks = [t.get_text() for t in ax.get_xticklabels()]
+    assert "지지" in ticks[1] and "차이를 확인하지 못했다" in ticks[0]
+    _save(fig, tmp_path, "g2s.png")
