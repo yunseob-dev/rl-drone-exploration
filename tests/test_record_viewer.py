@@ -84,3 +84,11 @@ def test_hstack_videos(tmp_path):
         f = r.get_data(0)
         assert r.count_frames() == 5 and f.shape[1] == 32 + 4 + 32
     assert (tmp_path / "ab.png").exists()
+
+
+def test_hstack_videos_footer(tmp_path):
+    a = tmp_path / "a.mp4"
+    rv.write_mp4([np.full((40, 64, 3), 10 * i, np.uint8) for i in range(3)], a, 5)
+    rv.hstack_videos([a, a], tmp_path / "f.mp4", fps=5, width=64, gap=4, footer=["one", "two"])
+    with iio2.get_reader(tmp_path / "f.mp4") as r:
+        assert r.get_data(0).shape[0] > 40  # the footer lines are added under the frame

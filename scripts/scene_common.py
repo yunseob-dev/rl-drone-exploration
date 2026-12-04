@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 from drone_rl import contract as c
-from drone_rl import record
+from drone_rl import record, render
 from drone_rl.env import DroneExploreEnv
 from drone_rl.evaluate import (load_records, make_policy, parse_battery, parse_building_spec, parse_policy_spec,
                                to_record)
@@ -294,11 +294,13 @@ def decision_marks(decisions) -> tuple[list, list]:
 
 
 def pair_scene(out: Path, prefix: str, recs: dict, *, title: str, fake: bool, with_video: bool = True,
-               video_options: dict | None = None, traces: dict | None = None, decisions: dict | None = None) -> dict:
+               video_options: dict | None = None, traces: dict | None = None, decisions: dict | None = None,
+               footer: list[str] | None = None) -> dict:
     """Replay labelled records of one building and battery (rec.seed, rec.battery0 equal) and write
     <prefix>side_by_side.gif / _last.png (top view, in the given order), one 3D video per label and a
     side-by-side 3D video. traces: already checked traces for some labels (used instead of replaying).
-    decisions: {label: per-step decisions} marked on the top view and the 3D page. Returns {label: trace}."""
+    decisions: {label: per-step decisions} marked on the top view and the 3D page. footer: text lines (numbers and
+    short English only) under every frame of both side-by-side outputs. Returns {label: trace}."""
     seeds = {(r.family, r.seed, r.battery0) for r in recs.values()}
     if len(seeds) != 1:
         raise ValueError(f"records are not the same building and battery: {seeds}")
@@ -309,6 +311,8 @@ def pair_scene(out: Path, prefix: str, recs: dict, *, title: str, fake: bool, wi
     frames = record.side_by_side(list(traces.values()), labels, title=tag(title, fake),
                                  marks=[mk[lab][0] if lab in mk else None for lab in traces],
                                  notes=[mk[lab][1] if lab in mk else None for lab in traces])
+    if footer:
+        frames = [render.caption(f, footer) for f in frames]
     write_gif(frames, out / f"{prefix}side_by_side.gif", fake=fake)
     record.write_still(frames[-1], out / f"{prefix}side_by_side_last.png")
     if with_video:
@@ -332,7 +336,7 @@ def pair_scene(out: Path, prefix: str, recs: dict, *, title: str, fake: bool, wi
                                      "pct": recs[lab].pct, "building": f"{fam}:{seed}",
                                      "battery0": recs[lab].battery0}, **{**(video_options or {}), **hold})
             mp4s.append(out / f"{prefix}{safe}_3d" / f"{prefix}{safe}_3d.mp4")
-        record_viewer.hstack_videos(mp4s, out / f"{prefix}side_by_side_3d.mp4", fps=base["fps"],
+        record_viewer.hstack_videos(mp4s, out / f"{prefix}side_by_side_3d.mp4", fps=base["fps"], footer=footer,
                                     still=out / f"{prefix}side_by_side_3d_last.png")
     return traces
 
