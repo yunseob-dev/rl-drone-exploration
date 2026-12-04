@@ -1,0 +1,39 @@
+{
+  "commit": "5efe1d2f364687b1fbc322a86d790219d8603ac7",
+  "branch": "feat/viz",
+  "dirty": false,
+  "command": "scripts/scene3_training.py",
+  "python": "3.12.3",
+  "versions": {
+    "numpy": "2.5.5",
+    "gymnasium": "1.4.0",
+    "torch": "2.15.0+cu132",
+    "stable_baselines3": "2.9.2",
+    "sb3_contrib": "2.9.2"
+  },
+  "machine": {
+    "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
+    "cpus": 4
+  },
+  "time_utc": "2026-12-04T02:19:37+00:00",
+  "fake": false,
+  "scene": "scene3_training",
+  "run": "sel_32",
+  "pcts": [
+    0,
+    50
+  ],
+  "building": "stage4:2000001",
+  "battery": "L0.25",
+  "frames_per_step": 2,
+  "checkpoints": [
+    {
+      "pct": 0,
+      "path": "/home/user/rl-drone-exploration/outputs/checkpoints/sel_32/ckpt_p000.zip"
+    },
+    {
+      "pct": 50,
+      "path": "/home/user/rl-drone-exploration/outputs/checkpoints/sel_32/ckpt_p050.zip"
+    }
+  ]
+}
