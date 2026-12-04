@@ -18,6 +18,7 @@ matplotlib.use("Agg")
 
 from matplotlib import font_manager  # noqa: E402
 from matplotlib.figure import Figure  # noqa: E402
+from matplotlib.patches import Patch  # noqa: E402
 
 from . import contract as c  # noqa: E402
 
@@ -145,17 +146,17 @@ def verdict_summary(levels: dict, *, min_diff: float, title: str | None = None) 
     under each level. levels: {label: {"rounds": [{"seedset", "n", "mean_diff", "n_pos", "n_neg", "p"}, ...],
     "final": verdict key}} as in EXP-03's verdict.json. Nothing is recomputed."""
     setup_fonts()
-    fig = Figure(figsize=(7.5, 4.5), constrained_layout=True)
+    fig = Figure(figsize=(8.5, 4.8), constrained_layout=True)
     ax = fig.subplots()
     labels = list(levels)
-    width = 0.4
+    width, step = 0.3, 0.46  # bar width and distance between the rounds of one level (room for their labels)
     top = max([min_diff * 100] + [r["mean_diff"] * 100 for lv in levels.values() for r in lv["rounds"]])
     for i, lab in enumerate(labels):
         rounds = levels[lab]["rounds"]
         for j, r in enumerate(rounds):
-            x = i + (j - (len(rounds) - 1) / 2) * width
+            x = i + (j - (len(rounds) - 1) / 2) * step
             v = r["mean_diff"] * 100
-            ax.bar(x, v, width=width * 0.95, color=POS_RGB if j == 0 else "white", edgecolor=POS_RGB,
+            ax.bar(x, v, width=width, color=POS_RGB if j == 0 else "white", edgecolor=POS_RGB,
                    hatch=None if j == 0 else "//", linewidth=1.2)
             ax.text(x, v + top * 0.02, f"{v:+.2f}%p\n{r['seedset']} {r['n']}\n{r['n_pos']}승 {r['n_neg']}패\np={r['p']:.0e}",
                     ha="center", va="bottom", fontsize=7)
@@ -264,4 +265,65 @@ def height_hist(traces_by_label: dict) -> Figure:
     ax.legend(loc="best", fontsize="small")
     ax.grid(axis="y", alpha=0.3)
     ax.set_title("고도 분포")
+    return fig
+
+
+# --- How the design changed (one picture for the video).
+
+NOTE_Y = 7.5  # height (%p) of the per-stage note in design_history
+
+
+def design_history(stages: list[dict], *, note: str = "", clip: float = -15.0) -> Figure:
+    """One column per design stage: a text box (title, what changed, where it was measured, source), its
+    return rate, and its effective-coverage difference against the strong rule in %p (one bar per building set,
+    e.g. validation and verdict buildings). Bars below `clip` are cut and labelled with their value.
+
+    stage: {"title", "change", "condition", "source", "return_rate", "diffs": {set label: %p}, "note"}.
+    """
+    setup_fonts()
+    n = len(stages)
+    fig = Figure(figsize=(12.0, 7.5), constrained_layout=True)
+    gs = fig.add_gridspec(3, n, height_ratios=[1.35, 0.8, 1.6])
+    sets = list(dict.fromkeys(k for s in stages for k in s["diffs"]))
+    ax_ret = fig.add_subplot(gs[1, :])
+    ax_d = fig.add_subplot(gs[2, :], sharex=ax_ret)
+    for i, s in enumerate(stages):
+        ax_t = fig.add_subplot(gs[0, i])
+        ax_t.axis("off")
+        ax_t.text(0.0, 1.0, s["title"], fontsize="large", fontweight="bold", va="top", transform=ax_t.transAxes)
+        ax_t.text(0.0, 0.80, s["change"], fontsize="small", va="top", wrap=True, transform=ax_t.transAxes)
+        ax_t.text(0.0, 0.30, s["condition"], fontsize="x-small", color="#555555", va="top", transform=ax_t.transAxes)
+        ax_t.text(0.0, 0.02, s["source"], fontsize="x-small", color="#555555", va="bottom", transform=ax_t.transAxes)
+        ax_ret.bar(i, s["return_rate"], width=0.5, color=POS_RGB if s["return_rate"] >= 0.8 else NEG_RGB)
+        ax_ret.text(i, s["return_rate"] + 0.03, f"{s['return_rate']:.2f}", ha="center", fontsize="small")
+        width = 0.7 / max(len(sets), 1)
+        for j, key in enumerate(sets):
+            if key not in s["diffs"]:
+                continue
+            v = s["diffs"][key]
+            x = i + (j - (len(sets) - 1) / 2) * width
+            shown = max(v, clip)
+            ax_d.bar(x, shown, width=width * 0.95, color=_colour(j) if v >= 0 else NEG_RGB,
+                     hatch="//" if j else None, edgecolor="white" if not j else _colour(j))
+            y = shown + (0.4 if v >= 0 else -0.4)
+            ax_d.text(x, y, f"{v:+.2f}" + ("\n(잘림)" if v < clip else ""), ha="center",
+                      va="bottom" if v >= 0 else "top", fontsize="x-small")
+        if s.get("note"):
+            ax_d.text(i, NOTE_Y, s["note"], ha="center", va="top", fontsize="x-small", color="#333333")
+    ax_ret.axhline(0.8, color=CRITERION_RGB, linestyle=":", linewidth=1.0, label="관문 3 기준 0.8")
+    ax_ret.set_ylim(0, 1.15)
+    ax_ret.set_ylabel("귀환 성공률")
+    ax_ret.legend(loc="lower right", fontsize="x-small")
+    ax_d.axhline(0, color="black", linewidth=0.8)
+    ax_d.axhline(3.0, color=CRITERION_RGB, linestyle=":", linewidth=1.0, label="판정 기준 +3%p")
+    ax_d.set_ylim(clip - 2.5, 8.0)
+    ax_d.set_ylabel("유효 탐사율 차이 (정책 - gainlos, %p)")
+    ax_d.set_xticks(range(n))
+    ax_d.set_xticklabels([s["title"] for s in stages], fontsize="small")
+    handles = [Patch(facecolor=_colour(j), hatch="//" if j else None, label=k) for j, k in enumerate(sets)]
+    ax_d.legend(handles=handles + ax_d.get_legend_handles_labels()[0], fontsize="x-small", loc="lower right")
+    for ax in (ax_ret, ax_d):
+        ax.grid(axis="y", alpha=0.3)
+    if note:
+        fig.suptitle(note, fontsize="small", color="#444444", y=0.0, va="bottom")
     return fig
