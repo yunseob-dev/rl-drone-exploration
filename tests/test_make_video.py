@@ -50,7 +50,8 @@ def test_render_length_and_size(media, tmp_path):
         assert r.count_frames() == 4 * FPS
         assert r.get_data(0).shape == (H, W, 3)
         mid_still = r.get_data(int(1.5 * FPS))
-    assert mid_still[2, W // 2].max() < 30  # the 2:1 still leaves black bars top and bottom of a 16:9 frame
+    # segment s01 has subtitles: the still sits above the band, so the band's area shows no still (dark band only)
+    assert mid_still[H - 3, 5].max() < 100 and mid_still[H // 3, W // 2].min() > 150
     names = mv.stills(out, storyboard(), tmp_path / "st")
     assert names == ["s01.png", "s02.png"] and (tmp_path / "st" / "s01.png").exists()
 
@@ -60,3 +61,8 @@ def test_subtitle_at_and_fit():
     assert mv.subtitle_at(subs, 0.5) == "a" and mv.subtitle_at(subs, 1.0) == "b" and mv.subtitle_at([], 0) is None
     img = mv.fit(np.full((10, 40, 3), 255, np.uint8), 40, 40)
     assert img.shape == (40, 40, 3) and img[0, 20].max() == 0 and img[20, 20].min() == 255
+
+
+def test_fit_leaves_the_subtitle_band():
+    img = mv.fit(np.full((90, 160, 3), 255, np.uint8), 160, 90, area_h=70)
+    assert img[75:, :].max() == 0 and img[35, 80].min() == 255
