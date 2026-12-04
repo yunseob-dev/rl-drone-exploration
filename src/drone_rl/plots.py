@@ -282,8 +282,8 @@ def design_history(stages: list[dict], *, note: str = "", clip: float = -15.0) -
     """
     setup_fonts()
     n = len(stages)
-    fig = Figure(figsize=(12.0, 7.5), constrained_layout=True)
-    gs = fig.add_gridspec(3, n, height_ratios=[1.35, 0.8, 1.6])
+    fig = Figure(figsize=(12.0, 7.0), constrained_layout=True)
+    gs = fig.add_gridspec(3, n, height_ratios=[0.85, 0.8, 1.6])
     sets = list(dict.fromkeys(k for s in stages for k in s["diffs"]))
     ax_ret = fig.add_subplot(gs[1, :])
     ax_d = fig.add_subplot(gs[2, :], sharex=ax_ret)
@@ -291,8 +291,8 @@ def design_history(stages: list[dict], *, note: str = "", clip: float = -15.0) -
         ax_t = fig.add_subplot(gs[0, i])
         ax_t.axis("off")
         ax_t.text(0.0, 1.0, s["title"], fontsize="large", fontweight="bold", va="top", transform=ax_t.transAxes)
-        ax_t.text(0.0, 0.80, s["change"], fontsize="small", va="top", wrap=True, transform=ax_t.transAxes)
-        ax_t.text(0.0, 0.30, s["condition"], fontsize="x-small", color="#555555", va="top", transform=ax_t.transAxes)
+        ax_t.text(0.0, 0.72, s["change"], fontsize="small", va="top", transform=ax_t.transAxes)
+        ax_t.text(0.0, 0.22, s["condition"], fontsize="x-small", color="#555555", va="top", transform=ax_t.transAxes)
         ax_t.text(0.0, 0.02, s["source"], fontsize="x-small", color="#555555", va="bottom", transform=ax_t.transAxes)
         ax_ret.bar(i, s["return_rate"], width=0.5, color=POS_RGB if s["return_rate"] >= 0.8 else NEG_RGB)
         ax_ret.text(i, s["return_rate"] + 0.03, f"{s['return_rate']:.2f}", ha="center", fontsize="small")
@@ -303,8 +303,7 @@ def design_history(stages: list[dict], *, note: str = "", clip: float = -15.0) -
             v = s["diffs"][key]
             x = i + (j - (len(sets) - 1) / 2) * width
             shown = max(v, clip)
-            ax_d.bar(x, shown, width=width * 0.95, color=_colour(j) if v >= 0 else NEG_RGB,
-                     hatch="//" if j else None, edgecolor="white" if not j else _colour(j))
+            ax_d.bar(x, shown, width=width * 0.95, color=_colour(j) if v >= 0 else NEG_RGB)
             y = shown + (0.4 if v >= 0 else -0.4)
             ax_d.text(x, y, f"{v:+.2f}" + ("\n(잘림)" if v < clip else ""), ha="center",
                       va="bottom" if v >= 0 else "top", fontsize="x-small")
@@ -320,10 +319,11 @@ def design_history(stages: list[dict], *, note: str = "", clip: float = -15.0) -
     ax_d.set_ylabel("유효 탐사율 차이 (정책 - gainlos, %p)")
     ax_d.set_xticks(range(n))
     ax_d.set_xticklabels([s["title"] for s in stages], fontsize="small")
-    handles = [Patch(facecolor=_colour(j), hatch="//" if j else None, label=k) for j, k in enumerate(sets)]
+    ax_ret.tick_params(labelbottom=False)
+    handles = [Patch(facecolor=_colour(j), label=k) for j, k in enumerate(sets)]
     ax_d.legend(handles=handles + ax_d.get_legend_handles_labels()[0], fontsize="x-small", loc="lower right")
     for ax in (ax_ret, ax_d):
         ax.grid(axis="y", alpha=0.3)
     if note:
-        fig.suptitle(note, fontsize="small", color="#444444", y=0.0, va="bottom")
+        fig.supxlabel(note, fontsize="small", color="#444444")
     return fig
