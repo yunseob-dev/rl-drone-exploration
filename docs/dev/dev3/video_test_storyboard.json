@@ -1,0 +1,21 @@
+{
+  "resolution": [1280, 720],
+  "fps": 30,
+  "segments": [
+    {"id": "t01", "title": "시험 1 · 제목 카드", "start": 0, "end": 6,
+     "visuals": [{"kind": "card", "text": "배터리 제약 드론의 미지 건물 탐사\n강화학습 · 영상 조립 시험", "seconds": 4},
+                 {"kind": "still", "path": "outputs/scenes/scene1_intro/viewer3d/viewer3d_step070.png", "seconds": 2}],
+     "subtitles": [{"t": 0.0, "text": "이 영상은 조립 스크립트를 시험하려고 만든 30초짜리 초안이다."},
+                   {"t": 4.0, "text": "3D 화면: 드러난 막힘은 진하게, 아직 모르는 칸은 흐리게."}]},
+    {"id": "t02", "title": "시험 2 · 위에서 본 지도 GIF", "start": 6, "end": 14,
+     "visuals": [{"kind": "clip", "path": "outputs/scenes/scene2_frontier/nearest.gif", "seconds": 8, "speed": 2}],
+     "subtitles": [{"t": 0.0, "text": "가까운 경계로 가다가 귀환 규칙에 걸려 돌아온다 (2배속)."}]},
+    {"id": "t03", "title": "시험 3 · 나란히 3D MP4", "start": 14, "end": 24,
+     "visuals": [{"kind": "clip", "path": "outputs/scenes/scene5_side_by_side/seed3000084_side_by_side_3d.mp4", "seconds": 10, "speed": 1.5}],
+     "subtitles": [{"t": 0.0, "text": "같은 건물, 같은 배터리: 왼쪽 gainlos, 오른쪽 학습한 정책."},
+                   {"t": 5.0, "text": "금색 테두리는 정책이 고른 목표 칸, 보라는 gainlos가 고를 칸."}]},
+    {"id": "t04", "title": "시험 4 · 그래프 정지 화면", "start": 24, "end": 30,
+     "visuals": [{"kind": "still", "path": "outputs/scenes/graphs/g2_verdict_summary.png", "seconds": 6}],
+     "subtitles": [{"t": 0.0, "text": "빠듯한 배터리 세 수준의 판정: 지지, 지지, 차이를 확인하지 못했다."}]}
+  ]
+}
