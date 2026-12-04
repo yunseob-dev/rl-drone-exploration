@@ -13,6 +13,13 @@ import make_video as mv  # noqa: E402
 W, H, FPS = 320, 180, 10
 
 
+def _korean_font_or_skip():
+    from drone_rl import plots
+
+    if plots.korean_font() is None:
+        pytest.skip("no Korean font installed (apt-get install -y fonts-nanum)")
+
+
 @pytest.fixture()
 def media(tmp_path):
     iio2.imwrite(tmp_path / "s.png", np.full((50, 100, 3), 200, np.uint8))  # 2:1 still -> black bars top/bottom
@@ -43,6 +50,7 @@ def test_check_storyboard(media):
 
 
 def test_render_length_and_size(media, tmp_path):
+    _korean_font_or_skip()
     out = tmp_path / "v.mp4"
     info = mv.render(storyboard(), out, root=media)
     assert info["frames"] == 4 * FPS and info["seconds"] == pytest.approx(4.0)
@@ -50,8 +58,8 @@ def test_render_length_and_size(media, tmp_path):
         assert r.count_frames() == 4 * FPS
         assert r.get_data(0).shape == (H, W, 3)
         mid_still = r.get_data(int(1.5 * FPS))
-    # segment s01 has subtitles: the still sits above the band, so the band's area shows no still (dark band only)
-    assert mid_still[H - 3, 5].max() < 100 and mid_still[H // 3, W // 2].min() > 150
+    # segment s01 has a title and subtitles: the still sits between them, so neither area shows the still
+    assert mid_still[H - 3, 5].max() < 100 and mid_still[1, 5].max() < 100 and mid_still[H // 2, W // 2].min() > 150
     names = mv.stills(out, storyboard(), tmp_path / "st")
     assert names == ["s01.png", "s02.png"] and (tmp_path / "st" / "s01.png").exists()
 
@@ -63,6 +71,15 @@ def test_subtitle_at_and_fit():
     assert img.shape == (40, 40, 3) and img[0, 20].max() == 0 and img[20, 20].min() == 255
 
 
-def test_fit_leaves_the_subtitle_band():
-    img = mv.fit(np.full((90, 160, 3), 255, np.uint8), 160, 90, area_h=70)
-    assert img[75:, :].max() == 0 and img[35, 80].min() == 255
+def test_fit_leaves_the_title_and_subtitle_rows():
+    img = mv.fit(np.full((90, 160, 3), 255, np.uint8), 160, 90, area=(10, 70))
+    assert img[:10, :].max() == 0 and img[75:, :].max() == 0 and img[40, 80].min() == 255
+    assert mv.title_band(720) > round(mv.TITLE_SIZE * 720)
+
+
+def test_render_skips_without_korean_font(monkeypatch):
+    from drone_rl import plots
+
+    monkeypatch.setattr(plots, "korean_font", lambda: None)
+    with pytest.raises(pytest.skip.Exception):
+        _korean_font_or_skip()
