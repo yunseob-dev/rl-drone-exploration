@@ -612,7 +612,8 @@ record.trace_frames(trace, *, view="top", title=None, marks=None, notes=None) ->
 record.side_by_side(traces, labels, *, title=None, marks=None, notes=None) -> list[np.ndarray]
 record.write_gif(frames, path, *, fps=10) / record.write_still(frame, path)
 plots.battery_curve(records_by_label, *, summarize=None, dashed=()) -> Figure   # dict[str, list[EpisodeRecord]]. dashed의 이름표는 점선
-plots.paired_bars(verdict) -> Figure                 # paired_verdict의 결과 dict
+plots.paired_bars(verdict, *, min_diff=None, title=None) -> Figure   # paired_verdict의 결과 dict. min_diff를 주면 판정 기준선
+plots.verdict_summary(levels, *, min_diff, title=None) -> Figure       # 수준별 라운드의 짝 차이 평균 막대와 최종 판정 (verdict.json의 levels)
 plots.training_curve(run) -> Figure
 plots.margin_hist(records_by_label) -> Figure        # dict[str, list[EpisodeRecord]]
 plots.height_hist(traces_by_label) -> Figure         # dict[str, list[EpisodeTrace]]
