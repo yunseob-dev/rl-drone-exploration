@@ -20,6 +20,7 @@ from drone_rl.env import DroneExploreEnv
 from drone_rl.evaluate import (load_records, make_policy, parse_battery, parse_building_spec, parse_policy_spec,
                                to_record)
 from drone_rl.rollout import replay, run_episode
+from drone_rl.select import sel_candidates
 
 FAMILY = "stage4"
 TIGHT_LEVELS = ("L0.125", "L0.25", "L0.375")  # decision 18: the tight levels of EXP-03, each judged on its own
@@ -138,6 +139,72 @@ def fake_failure_records(battery: str, *, seeds=FAKE_SEEDS) -> list[c.EpisodeRec
                         rep=0, sensor_radius=c.SENSOR_RADIUS)
         out.append(rec)
     return out
+
+
+class DecisionRecorder:
+    """Wraps a SelectPolicy and writes down, for every primitive call, the decision in effect: the candidates of
+    the last decision (rank order), the chosen goal (macro.target; None = return) and its rank. It only reads the
+    policy: candidates are recomputed with the same function and the same state the policy uses."""
+
+    needs_truth = False
+
+    def __init__(self, policy):
+        self.policy = policy
+        self.by_step: dict[int, dict] = {}
+        self.current = None
+        self.n_decisions = 0
+        self.n_other = 0  # decisions for a candidate other than 0
+
+    def __call__(self, obs, mask, state: c.ExploreState) -> int:
+        if state.steps == 0:
+            self.by_step, self.current, self.n_decisions, self.n_other = {}, None, 0, 0
+        decided = state.steps == 0 or self.policy.macro.needs_decision(state)
+        cand = sel_candidates(state, self.policy.table) if decided else None
+        action = self.policy(obs, mask, state)
+        if decided:
+            cells = [tuple(int(v) for v in cell) for cell in cand.cells]
+            goal = self.policy.macro.target
+            rank = cells.index(goal) if goal is not None else None
+            self.current = {"goal": goal, "cands": cells, "rank": rank}
+            self.n_decisions += 1
+            self.n_other += int(rank not in (0, None))
+        self.by_step[state.steps] = self.current
+        return action
+
+    def choice_steps(self) -> list[int]:
+        """Steps where a new decision chose a candidate other than 0."""
+        out, prev = [], None
+        for t in sorted(self.by_step):
+            d = self.by_step[t]
+            if d is not prev and d is not None and d["rank"] not in (0, None):
+                out.append(t)
+            prev = d
+        return out
+
+    def per_step(self, steps: int) -> list:
+        out, last = [], None
+        for t in range(steps + 1):
+            last = self.by_step.get(t, last)
+            out.append(last)
+        return out
+
+
+def policy_trace(rec: c.EpisodeRecord, spec: str):
+    """(trace, per-step decisions or None) of a record. A candidate-choosing policy (one with .macro and .table,
+    e.g. SelectPolicy, MapSelectPolicy) is rolled again inside DecisionRecorder and checked against the record
+    (actions, success, steps, coverage; ValueError when they differ); anything else is replayed."""
+    if spec.startswith(FAKE_TAG) or method_of(spec) not in ("ppo", "ppo+shield"):
+        return replay_record(rec), None
+    policy = make_policy(spec)
+    if not (hasattr(policy, "macro") and hasattr(policy, "table")):
+        return replay_record(rec), None
+    recorder = DecisionRecorder(policy)
+    building = parse_building_spec(f"{rec.family}:{rec.seed}")
+    trace = run_episode(DroneExploreEnv(shield=(rec.method == "ppo+shield")), recorder, building, rec.battery0)
+    got = (trace.actions, trace.success, len(trace.cells) - 1)
+    if got != (rec.actions, rec.success, rec.steps) or abs(trace.coverage[-1] - rec.coverage) > 1e-9:
+        raise ValueError(f"{spec} on {rec.family}:{rec.seed} differs from its record; stop and tell drone-orch")
+    return trace, recorder.per_step(len(trace.cells) - 1)
 
 
 # --- Output.

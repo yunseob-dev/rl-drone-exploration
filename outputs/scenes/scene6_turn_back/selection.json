@@ -1,0 +1,48 @@
+{
+  "rule": "scene-5 building; plus the smallest seed with paired diff < 0. Turn-back step = first step after which dist_home never grows again",
+  "chosen": {
+    "policy": "ppo:map_32:0",
+    "rule": "gainlos",
+    "battery": "L0.25",
+    "median": {
+      "building": "stage4:3000084",
+      "diff": 0.037728585178055885,
+      "turn_back_step": {
+        "rule": 134,
+        "policy": 138
+      },
+      "policy_result": {
+        "steps": 144,
+        "coverage": 0.621944177093359
+      },
+      "rule_result": {
+        "steps": 144,
+        "coverage": 0.5842155919153031
+      }
+    },
+    "lost": {
+      "building": "stage4:3000000",
+      "diff": -0.05695488721804509,
+      "turn_back_step": {
+        "rule": 99,
+        "policy": 125
+      },
+      "policy_result": {
+        "steps": 146,
+        "coverage": 0.6479323308270677
+      },
+      "rule_result": {
+        "steps": 146,
+        "coverage": 0.7048872180451128
+      }
+    }
+  },
+  "n_match": 68,
+  "n_total": 200,
+  "fake": false,
+  "n_match_means": "buildings the policy lost on",
+  "videos": {
+    "median": "see scene5_side_by_side",
+    "lost": "here"
+  }
+}

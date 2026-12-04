@@ -1,0 +1,29 @@
+{
+  "rule": "paired diff (policy - strong rule) closest to the median; ties -> smaller seed",
+  "chosen": {
+    "policy": "ppo:map_32:0",
+    "rule": "gainlos",
+    "building": "stage4:3000084",
+    "battery": "L0.25",
+    "battery0": 144,
+    "diff": 0.037728585178055885,
+    "median": 0.03851959855339665,
+    "policy_result": {
+      "steps": 144,
+      "coverage": 0.621944177093359
+    },
+    "rule_result": {
+      "steps": 144,
+      "coverage": 0.5842155919153031
+    },
+    "decisions_drawn": true
+  },
+  "n_match": 2,
+  "n_total": 200,
+  "fake": false,
+  "n_match_means": "buildings equally close to the median",
+  "replayed_steps": {
+    "rule gainlos": 144,
+    "policy ppo:map_32:0": 144
+  }
+}
