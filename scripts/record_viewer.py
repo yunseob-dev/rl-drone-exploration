@@ -30,7 +30,7 @@ from PIL import Image
 import scene_common as sc
 
 from drone_rl import contract as c
-from drone_rl import viewer
+from drone_rl import render, viewer
 
 CHROMIUM_ENV = "DRONE_RL_CHROMIUM"
 CHROMIUM_GLOB = "/opt/pw-browsers/chromium-*/chrome-linux64/chrome"
@@ -193,9 +193,11 @@ def _record(trace: c.EpisodeTrace, what: dict, args) -> list[np.ndarray]:
     return frames
 
 
-def hstack_videos(paths, out: Path, *, fps: int, width: int = 960, gap: int = 8, still: Path | None = None) -> int:
+def hstack_videos(paths, out: Path, *, fps: int, width: int = 960, gap: int = 8, still: Path | None = None,
+                  footer: list[str] | None = None) -> int:
     """Put MP4s side by side, each scaled to `width`, streaming frame by frame. A shorter video keeps showing
-    its last frame. Returns the frame count; with `still`, the last combined frame is also saved as PNG."""
+    its last frame. footer: text lines under every frame (render.caption). Returns the frame count; with
+    `still`, the last combined frame is also saved as PNG."""
     readers = [iio2.get_reader(p) for p in paths]
     try:
         counts = [r.count_frames() for r in readers]
@@ -213,6 +215,8 @@ def hstack_videos(paths, out: Path, *, fps: int, width: int = 960, gap: int = 8,
                         parts.append(np.full((last[k].shape[0], gap, 3), 255, np.uint8))
                     parts.append(last[k])
                 frame = np.concatenate(parts, axis=1)
+                if footer:
+                    frame = render.caption(frame, footer)
                 w.append_data(frame)
         if still is not None:
             iio.imwrite(still, frame)
