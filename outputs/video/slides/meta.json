@@ -1,8 +1,8 @@
 {
-  "commit": "4318da44afe6a35aa520d0906ff921cee3bdcf8f",
-  "branch": "feat/video2",
-  "dirty": true,
-  "command": "scripts/make_slide_video.py --out outputs/video/slides_v1.mp4 --allow-dirty",
+  "commit": "007f519b2f356221a39a2a4347dcc2f8cca317b5",
+  "branch": "develop",
+  "dirty": false,
+  "command": "scripts/make_slide_video.py --out outputs/video/slides_v1.mp4",
   "python": "3.12.9",
   "versions": {
     "numpy": "2.5.5",
@@ -12,7 +12,7 @@
     "platform": "macOS-27.2.1-arm64-arm-64bit",
     "cpus": 8
   },
-  "time_utc": "2026-12-06T11:12:18+00:00",
+  "time_utc": "2026-12-06T11:37:29+00:00",
   "video": "outputs/video/slides_v1.mp4",
   "slides": "docs/video/slides/slides.json",
   "slides_sha256": "d7c27e89448a56b4f1f3653ceeec22e54ab3c3bd14f139517f2268005ae60f79",
