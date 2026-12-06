@@ -1,0 +1,52 @@
+{
+  "commit": "4318da44afe6a35aa520d0906ff921cee3bdcf8f",
+  "branch": "feat/video2",
+  "dirty": true,
+  "command": "scripts/make_slide_video.py --out outputs/video/slides_v1.mp4 --allow-dirty",
+  "python": "3.12.9",
+  "versions": {
+    "numpy": "2.5.5",
+    "matplotlib": "3.11.2"
+  },
+  "machine": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "cpus": 8
+  },
+  "time_utc": "2026-12-06T11:12:18+00:00",
+  "video": "outputs/video/slides_v1.mp4",
+  "slides": "docs/video/slides/slides.json",
+  "slides_sha256": "d7c27e89448a56b4f1f3653ceeec22e54ab3c3bd14f139517f2268005ae60f79",
+  "size_mb": 9.96,
+  "crf": "23",
+  "until": null,
+  "frames": 14640,
+  "fps": 30,
+  "seconds": 488.0,
+  "resolution": [
+    1920,
+    1080
+  ],
+  "slide_ids": [
+    "00a",
+    "00b",
+    "1-1",
+    "1-2",
+    "1-3",
+    "2-1",
+    "2-2",
+    "2-3",
+    "3-1",
+    "3-2",
+    "3-3",
+    "3-4",
+    "3-5",
+    "3-6",
+    "4-1",
+    "4-2",
+    "4-3",
+    "4-4",
+    "4-5",
+    "4-6",
+    "4-7"
+  ]
+}
