@@ -1,0 +1,9 @@
+{
+  "pred_patch_minus_gainlos_L025": 0.06311269719611518,
+  "pred_patch_minus_gainlos_mean3": 0.04466688223755327,
+  "pred_feat_minus_gainlos_L025": 0.03757260335876784,
+  "pred_feat_minus_gainlos_mean3": 0.026455686659483158,
+  "patch_share_L025": 0.025540093837347337,
+  "row": 1,
+  "pred_feat_meets_row1": true
+}

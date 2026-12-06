@@ -1,0 +1,92 @@
+{
+  "rule": "stage4:2000000 (scenes 1-2) if the two checkpoints act differently there, else the smallest validation seed where they act differently",
+  "chosen": {
+    "run": "sel_32",
+    "pcts": [
+      0,
+      50
+    ],
+    "building": "stage4:2000001",
+    "battery": "L0.25",
+    "battery0": 148,
+    "result": {
+      "0%": {
+        "steps": 148,
+        "coverage": 0.6885948565039135
+      },
+      "50%": {
+        "steps": 148,
+        "coverage": 0.775624301155423
+      }
+    },
+    "differing_buildings": [
+      2000001,
+      2000002,
+      2000003,
+      2000004,
+      2000005,
+      2000006,
+      2000007,
+      2000008,
+      2000009,
+      2000010,
+      2000012,
+      2000013,
+      2000014,
+      2000015,
+      2000016,
+      2000017,
+      2000018,
+      2000019,
+      2000020,
+      2000021,
+      2000022,
+      2000024,
+      2000026,
+      2000027,
+      2000028,
+      2000029,
+      2000031,
+      2000032,
+      2000033,
+      2000034,
+      2000035,
+      2000036,
+      2000037,
+      2000038,
+      2000039,
+      2000040,
+      2000041,
+      2000042,
+      2000043,
+      2000044,
+      2000045,
+      2000046,
+      2000047,
+      2000048,
+      2000049
+    ],
+    "scene12_building_differs": false
+  },
+  "n_match": 45,
+  "n_total": 50,
+  "fake": false,
+  "rule_ko": "장면 1·2의 건물(검증 seed 2,000,000)에서 두 체크포인트의 행동열이 다르면 그 건물, 같으면 행동열이 처음 달라지는 검증 seed가 가장 작은 건물",
+  "n_match_means": "validation buildings where the two checkpoints take different moves",
+  "footer": [
+    "building rule: first val seed where they act differently  (45 of 50 val buildings differ)",
+    "map_32: after RL (100%) and before RL (0%) end the same in 146 of 150 val episodes"
+  ],
+  "map_32_same": {
+    "same": 146,
+    "total": 150,
+    "levels": [
+      "L0.125",
+      "L0.25",
+      "L0.375"
+    ],
+    "measure": "same effective coverage, map_32 100% vs 0%, val records",
+    "source": "docs/research/03.Experiments/EXP-08_map-policy-rl-room/00_실험_설계.md (배경)",
+    "ko": "map_32: 강화학습 뒤(100%)와 전(0%)이 검증 150판 중 146판에서 결과가 같다"
+  }
+}

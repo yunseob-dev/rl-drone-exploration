@@ -1,0 +1,26 @@
+{
+  "commit": "8b153c730cedfc77b40eeaa2a8dc3760d40a249e",
+  "branch": "feat/env-train",
+  "dirty": false,
+  "command": "exp04_tight.py --evaluate --workers 3",
+  "python": "3.12.3",
+  "versions": {
+    "numpy": "2.5.5",
+    "gymnasium": "1.4.0",
+    "torch": "2.15.0+cu132",
+    "stable_baselines3": "2.9.2",
+    "sb3_contrib": "2.9.2"
+  },
+  "machine": {
+    "platform": "Linux-6.18.44-fc-v1045-x86_64-with-glibc2.39",
+    "cpus": 4
+  },
+  "time_utc": "2026-12-01T11:46:32+00:00",
+  "policy": "ppo:hl_curr_16:100",
+  "family": "stage2",
+  "seedset": "val",
+  "battery": "L0.125",
+  "reps": 1,
+  "sensor_radius": 6,
+  "name": "hl_curr_16_p100_stage2_val_L0125"
+}

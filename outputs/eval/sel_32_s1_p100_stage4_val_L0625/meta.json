@@ -1,0 +1,26 @@
+{
+  "commit": "083381e87f947859bbe93585bf0a194f6c9b1e01",
+  "branch": "feat/train-s0",
+  "dirty": false,
+  "command": "scripts/exp05_sel32.py --run sel_32_s1 --evaluate",
+  "python": "3.12.3",
+  "versions": {
+    "numpy": "2.5.5",
+    "gymnasium": "1.4.0",
+    "torch": "2.15.0+cu132",
+    "stable_baselines3": "2.9.2",
+    "sb3_contrib": "2.9.2"
+  },
+  "machine": {
+    "platform": "Linux-6.18.44-fc-v1045-x86_64-with-glibc2.39",
+    "cpus": 4
+  },
+  "time_utc": "2026-12-01T19:28:24+00:00",
+  "policy": "ppo:sel_32_s1:100",
+  "family": "stage4",
+  "seedset": "val",
+  "battery": "L0.625",
+  "reps": 1,
+  "sensor_radius": 6,
+  "name": "sel_32_s1_p100_stage4_val_L0625"
+}

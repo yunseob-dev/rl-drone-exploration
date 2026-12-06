@@ -1,0 +1,98 @@
+warning: The `UV_NATIVE_TLS` environment variable is deprecated and will be removed in a future release. Use `UV_SYSTEM_CERTS` instead.
+rolling map_32_p000_stage4_hyp_L0125
+rolling gainlos_stage4_hyp_L0125
+rolling nearest_stage4_hyp_L0125
+rolling random_stage4_hyp_L0125
+rolling oracle_stage4_hyp_L0125
+rolling map_32_shield_p000_stage4_hyp_L0125
+reading map_32_p000_stage4_hyp_L0125 (already measured)
+reading gainlos_stage4_hyp_L0125 (already measured)
+rolling map_32_p000_stage4_hypx_L0125
+rolling gainlos_stage4_hypx_L0125
+rolling map_32_p000_stage4_hyp_L0250
+rolling gainlos_stage4_hyp_L0250
+rolling nearest_stage4_hyp_L0250
+rolling random_stage4_hyp_L0250
+rolling oracle_stage4_hyp_L0250
+rolling map_32_shield_p000_stage4_hyp_L0250
+reading map_32_p000_stage4_hyp_L0250 (already measured)
+reading gainlos_stage4_hyp_L0250 (already measured)
+rolling map_32_p000_stage4_hyp_L0375
+rolling gainlos_stage4_hyp_L0375
+rolling nearest_stage4_hyp_L0375
+rolling random_stage4_hyp_L0375
+rolling oracle_stage4_hyp_L0375
+rolling map_32_shield_p000_stage4_hyp_L0375
+reading map_32_p000_stage4_hyp_L0375 (already measured)
+reading gainlos_stage4_hyp_L0375 (already measured)
+rolling map_32_p000_stage4_hyp_L0500
+rolling gainlos_stage4_hyp_L0500
+rolling nearest_stage4_hyp_L0500
+rolling random_stage4_hyp_L0500
+rolling oracle_stage4_hyp_L0500
+rolling map_32_shield_p000_stage4_hyp_L0500
+rolling map_32_p000_stage4_hyp_L0750
+rolling gainlos_stage4_hyp_L0750
+rolling nearest_stage4_hyp_L0750
+rolling random_stage4_hyp_L0750
+rolling oracle_stage4_hyp_L0750
+rolling map_32_shield_p000_stage4_hyp_L0750
+rolling map_32_p000_stage4_hyp_L1000
+rolling gainlos_stage4_hyp_L1000
+rolling nearest_stage4_hyp_L1000
+rolling random_stage4_hyp_L1000
+rolling oracle_stage4_hyp_L1000
+rolling map_32_shield_p000_stage4_hyp_L1000
+{
+  "conditions": {
+    "headroom_ok": true,
+    "policy_return_ok": true,
+    "rule_return_ok": true
+  },
+  "levels": {
+    "L0125": {
+      "rule": "gainlos",
+      "final": "not_confirmed",
+      "rounds": [
+        [
+          "hyp",
+          "deferred",
+          0.0293,
+          1.737586927936309e-06
+        ],
+        [
+          "hypx",
+          "deferred",
+          0.0271,
+          1.2229511682027368e-22
+        ]
+      ]
+    },
+    "L0250": {
+      "rule": "gainlos",
+      "final": "supported",
+      "rounds": [
+        [
+          "hyp",
+          "supported",
+          0.0446,
+          9.422495164348068e-06
+        ]
+      ]
+    },
+    "L0375": {
+      "rule": "gainlos",
+      "final": "supported",
+      "rounds": [
+        [
+          "hyp",
+          "supported",
+          0.034,
+          6.307981725354924e-09
+        ]
+      ]
+    }
+  }
+}
+EXIT 0
+PUSHLOOP_DONE

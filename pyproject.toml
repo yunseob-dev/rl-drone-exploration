@@ -1,10 +1,20 @@
 [project]
 name = "drone-rl"
 version = "0.1.0"
-description = "배터리 제약 드론의 미지 건물 3D 탐사 강화학습 (고려대 심층강화학습 기말 프로젝트)"
+description = "배터리 제약 드론의 미지 건물 3D 탐사 강화학습"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "gymnasium>=1.0",
+    "imageio>=2.35",
+    "imageio-ffmpeg>=0.8.2",
+    "matplotlib>=3.9",
     "numpy>=2.0",
+    "playwright>=1.65.2",
+    "plotly>=6.0",
+    "pygame>=2.6",
+    "sb3-contrib>=2.4",
+    "stable-baselines3>=2.4",
+    "torch>=2.4",
 ]
 
 [dependency-groups]
@@ -19,3 +29,5 @@ packages = ["src/drone_rl"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["slow: long tests, left out of the default run (run them with -m slow)"]
+addopts = "-m 'not slow'"

@@ -1,0 +1,23 @@
+{
+  "commit": "6264e18db5c0a5a62907191bd03c4577967d3001",
+  "branch": "develop",
+  "dirty": false,
+  "command": "scripts/eval_policy.py --policy gainlos --family stage4 --seeds eval --battery L0.75",
+  "python": "3.12.3",
+  "versions": {
+    "numpy": "2.5.5",
+    "gymnasium": "1.4.0"
+  },
+  "machine": {
+    "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
+    "cpus": 4
+  },
+  "time_utc": "2026-12-04T07:13:02+00:00",
+  "policy": "gainlos",
+  "family": "stage4",
+  "seedset": "eval",
+  "battery": "L0.75",
+  "reps": 1,
+  "sensor_radius": 6,
+  "name": "gainlos_stage4_eval_L0750"
+}

@@ -1,0 +1,4 @@
+battery,episodes,decisions,decisions_per_episode,slot0,other_slot,return_,chose_infeasible,slot0_infeasible_share,success
+L0.5,50,813,16.26,0.0738,0.8659,0.0603,0.0369,0.0455,0.8
+L1.0,50,1134,22.68,0.1296,0.8263,0.0441,0.0,0.0,1.0
+L1.5,50,1391,27.82,0.1984,0.7656,0.0359,0.0,0.0,1.0

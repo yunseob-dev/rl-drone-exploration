@@ -1,0 +1,26 @@
+{
+  "commit": "6264e18db5c0a5a62907191bd03c4577967d3001",
+  "branch": "develop",
+  "dirty": false,
+  "command": "scripts/eval_policy.py --policy ppo:sel_32:50 --family stage4 --seeds eval --battery L0.5",
+  "python": "3.12.3",
+  "versions": {
+    "numpy": "2.5.5",
+    "gymnasium": "1.4.0",
+    "torch": "2.15.0+cu132",
+    "stable_baselines3": "2.9.2",
+    "sb3_contrib": "2.9.2"
+  },
+  "machine": {
+    "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
+    "cpus": 4
+  },
+  "time_utc": "2026-12-04T07:14:24+00:00",
+  "policy": "ppo:sel_32:50",
+  "family": "stage4",
+  "seedset": "eval",
+  "battery": "L0.5",
+  "reps": 1,
+  "sensor_radius": 6,
+  "name": "sel_32_p050_stage4_eval_L0500"
+}

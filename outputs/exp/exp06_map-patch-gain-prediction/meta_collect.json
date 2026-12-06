@@ -1,0 +1,62 @@
+{
+  "commit": "b6b1530bf6ef5781f6cf671bbb63f647ed585bf7",
+  "branch": "feat/baseline-eval",
+  "dirty": false,
+  "command": "scripts/exp06_gain_pred.py collect --workers 4",
+  "python": "3.12.3",
+  "versions": {
+    "numpy": "2.5.5"
+  },
+  "machine": {
+    "platform": "Linux-6.18.44-fc-v1045-x86_64-with-glibc2.39",
+    "cpus": 4
+  },
+  "time_utc": "2026-12-01T21:32:00+00:00",
+  "step": "collect",
+  "data_file": "outputs/exp/exp06_map-patch-gain-prediction/data.npz",
+  "data_tracked": true,
+  "rebuild": "uv run python scripts/exp06_gain_pred.py collect --workers 4",
+  "stage": 4,
+  "episodes": 500,
+  "level_range": [
+    0.125,
+    0.75
+  ],
+  "sample_p": 0.15,
+  "data_seed": 6,
+  "patch": "13x13 x all levels, outside = blocked",
+  "val_fraction": 0.2,
+  "train": {
+    "feat": {
+      "epochs": 30,
+      "hidden": 128
+    },
+    "patch": {
+      "epochs": 15,
+      "hidden": 128,
+      "channels": 32
+    },
+    "batch": 512,
+    "lr": 0.001,
+    "loss": "smooth_l1 on gain / 100",
+    "seed": 0,
+    "torch_threads": 4
+  },
+  "summary": {
+    "episodes": 500,
+    "decisions": 13705,
+    "rows": 214062,
+    "patch_shape": [
+      6,
+      13,
+      13
+    ],
+    "bytes_uncompressed": 239329316,
+    "file_bytes": 13337599,
+    "seconds": 529.1,
+    "gain_mean": 105.6760050826396,
+    "gain_zero_share": 0.07860806682176191
+  },
+  "data_sha256": "d2f93c0816df40dd9b98a152b4bd98e38a14f01d21115c0c3d40fcd2f250226b",
+  "data_location_note": "moved into the repository after measurement (orchestrator request, decision 16); byte-identical to the file collect wrote (sha256 above); the measurement itself is unchanged"
+}

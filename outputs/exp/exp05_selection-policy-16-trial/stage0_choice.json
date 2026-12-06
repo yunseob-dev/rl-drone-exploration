@@ -1,0 +1,10 @@
+{
+  "rule": "B",
+  "stage4_mean_eff": {
+    "hl_first_a": 0.6076247973642219,
+    "hl_first_b": 0.615023650761402
+  },
+  "difference_b_minus_a": 0.00739885339718005,
+  "margin": 0.005,
+  "criterion": "B if B >= A + 0.5%p over the three stage4 levels, else A (design 2.3)"
+}

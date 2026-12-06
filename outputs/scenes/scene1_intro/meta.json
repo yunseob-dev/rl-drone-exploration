@@ -1,0 +1,21 @@
+{
+  "commit": "cf9cac480b67ac1bed8abc917ddbfe72a86b79c6",
+  "branch": "feat/viz",
+  "dirty": false,
+  "command": "scripts/scene1_intro.py",
+  "python": "3.12.3",
+  "versions": {
+    "numpy": "2.5.5",
+    "gymnasium": "1.4.0"
+  },
+  "machine": {
+    "platform": "Linux-6.18.44-fc-v1045-x86_64-with-glibc2.39",
+    "cpus": 4
+  },
+  "time_utc": "2026-12-01T03:16:49+00:00",
+  "fake": false,
+  "scene": "scene1_intro",
+  "policy": "nearest",
+  "building": "stage4:2000000",
+  "battery": "L0.25"
+}

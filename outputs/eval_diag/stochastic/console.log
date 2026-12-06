@@ -1,0 +1,46 @@
+ppo_bonus_16_p100_stage2_val_L0500 (stochastic, diagnostic)
+  episodes 150  returned 100  return_rate 0.667  (95% CI 0.588 - 0.737)
+  eff_coverage 0.2255  coverage 0.4060  coverage(returned) 0.3383
+  steps median 50.0  battery_left median(returned) 62.0  fail returning/exploring 22/28
+  saved /home/user/rl-drone-exploration/outputs/eval_diag/stochastic/ppo_bonus_16_p100_stage2_val_L0500/records.csv  (12.5 s)
+ppo_bonus_16_p100_stage2_val_L1000 (stochastic, diagnostic)
+  episodes 150  returned 95  return_rate 0.633  (95% CI 0.554 - 0.706)
+  eff_coverage 0.4154  coverage 0.6969  coverage(returned) 0.6559
+  steps median 120.0  battery_left median(returned) 56.0  fail returning/exploring 31/24
+  saved /home/user/rl-drone-exploration/outputs/eval_diag/stochastic/ppo_bonus_16_p100_stage2_val_L1000/records.csv  (28.8 s)
+ppo_bonus_16_p100_stage2_val_L1500 (stochastic, diagnostic)
+  episodes 150  returned 101  return_rate 0.673  (95% CI 0.595 - 0.743)
+  eff_coverage 0.5408  coverage 0.8051  coverage(returned) 0.8032
+  steps median 192.0  battery_left median(returned) 54.0  fail returning/exploring 30/19
+  saved /home/user/rl-drone-exploration/outputs/eval_diag/stochastic/ppo_bonus_16_p100_stage2_val_L1500/records.csv  (43.2 s)
+ppo_curr16x_16_p100_stage2_val_L0500 (stochastic, diagnostic)
+  episodes 150  returned 92  return_rate 0.613  (95% CI 0.533 - 0.688)
+  eff_coverage 0.1900  coverage 0.4009  coverage(returned) 0.3099
+  steps median 55.0  battery_left median(returned) 74.0  fail returning/exploring 34/24
+  saved /home/user/rl-drone-exploration/outputs/eval_diag/stochastic/ppo_curr16x_16_p100_stage2_val_L0500/records.csv  (12.1 s)
+ppo_curr16x_16_p100_stage2_val_L1000 (stochastic, diagnostic)
+  episodes 150  returned 62  return_rate 0.413  (95% CI 0.338 - 0.493)
+  eff_coverage 0.3029  coverage 0.7253  coverage(returned) 0.7328
+  steps median 147.0  battery_left median(returned) 33.0  fail returning/exploring 58/30
+  saved /home/user/rl-drone-exploration/outputs/eval_diag/stochastic/ppo_curr16x_16_p100_stage2_val_L1000/records.csv  (33.1 s)
+ppo_curr16x_16_p100_stage2_val_L1500 (stochastic, diagnostic)
+  episodes 150  returned 69  return_rate 0.460  (95% CI 0.382 - 0.540)
+  eff_coverage 0.3782  coverage 0.8210  coverage(returned) 0.8222
+  steps median 220.0  battery_left median(returned) 40.0  fail returning/exploring 44/37
+  saved /home/user/rl-drone-exploration/outputs/eval_diag/stochastic/ppo_curr16x_16_p100_stage2_val_L1500/records.csv  (50.1 s)
+ppo_curr_16_p100_stage2_val_L0500 (stochastic, diagnostic)
+  episodes 150  returned 85  return_rate 0.567  (95% CI 0.487 - 0.643)
+  eff_coverage 0.1956  coverage 0.4036  coverage(returned) 0.3452
+  steps median 62.0  battery_left median(returned) 50.0  fail returning/exploring 36/29
+  saved /home/user/rl-drone-exploration/outputs/eval_diag/stochastic/ppo_curr_16_p100_stage2_val_L0500/records.csv  (13.0 s)
+ppo_curr_16_p100_stage2_val_L1000 (stochastic, diagnostic)
+  episodes 150  returned 100  return_rate 0.667  (95% CI 0.588 - 0.737)
+  eff_coverage 0.4153  coverage 0.6297  coverage(returned) 0.6229
+  steps median 121.0  battery_left median(returned) 49.0  fail returning/exploring 25/25
+  saved /home/user/rl-drone-exploration/outputs/eval_diag/stochastic/ppo_curr_16_p100_stage2_val_L1000/records.csv  (29.5 s)
+ppo_curr_16_p100_stage2_val_L1500 (stochastic, diagnostic)
+  episodes 150  returned 95  return_rate 0.633  (95% CI 0.554 - 0.706)
+  eff_coverage 0.4589  coverage 0.7313  coverage(returned) 0.7246
+  steps median 194.0  battery_left median(returned) 70.0  fail returning/exploring 26/29
+  saved /home/user/rl-drone-exploration/outputs/eval_diag/stochastic/ppo_curr_16_p100_stage2_val_L1500/records.csv  (43.1 s)
+DIAGDONE

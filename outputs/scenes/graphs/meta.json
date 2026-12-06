@@ -1,0 +1,38 @@
+{
+  "commit": "31c10882fd171260cb857dc60ba28fe5ebb92d46",
+  "branch": "feat/viz",
+  "dirty": false,
+  "command": "scripts/scene_graphs.py",
+  "python": "3.12.3",
+  "versions": {
+    "numpy": "2.5.5",
+    "gymnasium": "1.4.0",
+    "torch": "2.15.0+cu132",
+    "stable_baselines3": "2.9.2",
+    "sb3_contrib": "2.9.2",
+    "matplotlib": "3.11.2"
+  },
+  "machine": {
+    "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
+    "cpus": 4
+  },
+  "time_utc": "2026-12-04T01:42:44+00:00",
+  "fake": false,
+  "scene": "graphs",
+  "made": [
+    "g1_battery_curve.png",
+    "g2_paired_bars_L0125_hyp.png",
+    "g2_paired_bars_L0125_hypx.png",
+    "g2_paired_bars_L0250_hyp.png",
+    "g2_paired_bars_L0375_hyp.png",
+    "g2_verdict_summary.png",
+    "g4_margin_hist_L0125.png",
+    "g4_margin_hist_L0250.png",
+    "g4_margin_hist_L0375.png"
+  ],
+  "skipped": [
+    "g3_training_curve.png (no --run)",
+    "g5_height_hist.png (no --height; reduced in video-plan.md)",
+    "exp02_battery_curve.png (no --exp02-levels)"
+  ]
+}

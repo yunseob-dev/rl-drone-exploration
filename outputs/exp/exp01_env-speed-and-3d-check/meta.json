@@ -1,0 +1,29 @@
+{
+  "commit": "bc6da25ec65248007b0c6256d5953f09995b1f1d",
+  "branch": "feat/env-train",
+  "dirty": false,
+  "command": "scripts/measure_env.py --part all --workers 4",
+  "python": "3.12.3",
+  "versions": {
+    "numpy": "2.5.5",
+    "gymnasium": "1.4.0"
+  },
+  "machine": {
+    "platform": "Linux-6.18.44-fc-v880-x86_64-with-glibc2.39",
+    "cpus": 4
+  },
+  "time_utc": "2026-12-01T00:52:00+00:00",
+  "part": "all",
+  "steps": 100000,
+  "breakdown_steps": 20000,
+  "buildings": 200,
+  "seeds": "PRE_SEEDS[:200]",
+  "level": 1.5,
+  "policy": "rollout.random_policy(0)",
+  "gen_ms_mean": {
+    "16x16x4": 5.610310229999982,
+    "32x32x6": 28.22037200000011,
+    "32x32x8": 33.69342288499979
+  },
+  "visibility_radius": 6
+}

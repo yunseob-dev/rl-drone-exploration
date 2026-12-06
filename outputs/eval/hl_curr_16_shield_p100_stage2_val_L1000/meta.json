@@ -1,0 +1,26 @@
+{
+  "commit": "263e630c451c6b6dbdaa1e689a0143e4b9d0eee6",
+  "branch": "feat/env-train",
+  "dirty": false,
+  "command": "scripts/eval_policy.py --policy ppo+shield:hl_curr_16:100 --family stage2 --seeds val --battery L1.0",
+  "python": "3.12.3",
+  "versions": {
+    "numpy": "2.5.5",
+    "gymnasium": "1.4.0",
+    "torch": "2.15.0+cu132",
+    "stable_baselines3": "2.9.2",
+    "sb3_contrib": "2.9.2"
+  },
+  "machine": {
+    "platform": "Linux-6.18.44-fc-v1045-x86_64-with-glibc2.39",
+    "cpus": 4
+  },
+  "time_utc": "2026-12-01T07:23:33+00:00",
+  "policy": "ppo+shield:hl_curr_16:100",
+  "family": "stage2",
+  "seedset": "val",
+  "battery": "L1.0",
+  "reps": 1,
+  "sensor_radius": 6,
+  "name": "hl_curr_16_shield_p100_stage2_val_L1000"
+}

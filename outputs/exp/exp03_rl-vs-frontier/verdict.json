@@ -1,0 +1,158 @@
+{
+  "commit": "3d65c60b735d895118a40e219196d9f2d77b9e55",
+  "conditions": {
+    "headroom_ok": true,
+    "policy_return_ok": true,
+    "rule_return_ok": true,
+    "sources": {
+      "headroom_ok": {
+        "source": "exp/exp02_baseline-headroom/headroom.csv",
+        "max_mean_diff": 0.22070040913005176,
+        "at_level": 0.25,
+        "threshold": 0.05
+      },
+      "policy_return_ok": {
+        "records": [
+          "map_32_p000_stage4_val_L0250",
+          "map_32_p000_stage4_val_L0625",
+          "map_32_p000_stage4_val_L1000"
+        ],
+        "return_rates": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "mean": 1.0,
+        "threshold": 0.8
+      },
+      "rule_return_ok": {
+        "return_rates": {
+          "gainlos_stage4_hyp_L0125": 1.0,
+          "gainlos_stage4_hyp_L0250": 1.0,
+          "gainlos_stage4_hyp_L0375": 1.0,
+          "gainlos_stage4_hyp_L0500": 1.0,
+          "gainlos_stage4_hyp_L0750": 1.0,
+          "gainlos_stage4_hyp_L1000": 1.0,
+          "gainlos_stage4_hypx_L0125": 1.0,
+          "nearest_stage4_hyp_L0125": 1.0,
+          "nearest_stage4_hyp_L0250": 1.0,
+          "nearest_stage4_hyp_L0375": 1.0,
+          "nearest_stage4_hyp_L0500": 1.0,
+          "nearest_stage4_hyp_L0750": 1.0,
+          "nearest_stage4_hyp_L1000": 1.0,
+          "oracle_stage4_hyp_L0125": 1.0,
+          "oracle_stage4_hyp_L0250": 1.0,
+          "oracle_stage4_hyp_L0375": 1.0,
+          "oracle_stage4_hyp_L0500": 1.0,
+          "oracle_stage4_hyp_L0750": 1.0,
+          "oracle_stage4_hyp_L1000": 1.0,
+          "random_stage4_hyp_L0125": 1.0,
+          "random_stage4_hyp_L0250": 1.0,
+          "random_stage4_hyp_L0375": 1.0,
+          "random_stage4_hyp_L0500": 1.0,
+          "random_stage4_hyp_L0750": 1.0,
+          "random_stage4_hyp_L1000": 1.0
+        }
+      }
+    }
+  },
+  "levels": {
+    "L0125": {
+      "rule": "gainlos",
+      "rounds": [
+        {
+          "seedset": "hyp",
+          "n": 200,
+          "mean_policy": 0.3600794767837284,
+          "mean_rule": 0.330809439561265,
+          "mean_diff": 0.02927003722246342,
+          "n_pos": 134,
+          "n_neg": 66,
+          "n_tie": 0,
+          "p": 1.737586927936309e-06,
+          "verdict": "deferred"
+        },
+        {
+          "seedset": "hypx",
+          "n": 800,
+          "mean_policy": 0.35857562667772236,
+          "mean_rule": 0.3315009086711294,
+          "mean_diff": 0.027074718006592936,
+          "n_pos": 537,
+          "n_neg": 262,
+          "n_tie": 1,
+          "p": 1.2229511682027368e-22,
+          "verdict": "deferred"
+        }
+      ],
+      "final": "not_confirmed"
+    },
+    "L0250": {
+      "rule": "gainlos",
+      "rounds": [
+        {
+          "seedset": "hyp",
+          "n": 200,
+          "mean_policy": 0.694823370793342,
+          "mean_rule": 0.6502128595880926,
+          "mean_diff": 0.04461051120524938,
+          "n_pos": 131,
+          "n_neg": 68,
+          "n_tie": 1,
+          "p": 9.422495164348068e-06,
+          "verdict": "supported"
+        }
+      ],
+      "final": "supported"
+    },
+    "L0375": {
+      "rule": "gainlos",
+      "rounds": [
+        {
+          "seedset": "hyp",
+          "n": 200,
+          "mean_policy": 0.9143617833591382,
+          "mean_rule": 0.8803469205211109,
+          "mean_diff": 0.03401486283802738,
+          "n_pos": 141,
+          "n_neg": 59,
+          "n_tie": 0,
+          "p": 6.307981725354924e-09,
+          "verdict": "supported"
+        }
+      ],
+      "final": "supported"
+    }
+  },
+  "criteria": {
+    "min_diff": 0.03,
+    "alpha": 0.05,
+    "design_fixed": "> **고정 상태:** 고정 (2026-12-01, 사용자 확인, 커밋 `e3fcc62`). 그 뒤에는 이 문서를 고치지 않는다."
+  },
+  "curve": {
+    "L0500": [
+      "map_32_p000_stage4_hyp_L0500",
+      "gainlos_stage4_hyp_L0500",
+      "nearest_stage4_hyp_L0500",
+      "random_stage4_hyp_L0500",
+      "oracle_stage4_hyp_L0500",
+      "map_32_shield_p000_stage4_hyp_L0500"
+    ],
+    "L0750": [
+      "map_32_p000_stage4_hyp_L0750",
+      "gainlos_stage4_hyp_L0750",
+      "nearest_stage4_hyp_L0750",
+      "random_stage4_hyp_L0750",
+      "oracle_stage4_hyp_L0750",
+      "map_32_shield_p000_stage4_hyp_L0750"
+    ],
+    "L1000": [
+      "map_32_p000_stage4_hyp_L1000",
+      "gainlos_stage4_hyp_L1000",
+      "nearest_stage4_hyp_L1000",
+      "random_stage4_hyp_L1000",
+      "oracle_stage4_hyp_L1000",
+      "map_32_shield_p000_stage4_hyp_L1000"
+    ]
+  }
+}

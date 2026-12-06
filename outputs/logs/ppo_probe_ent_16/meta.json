@@ -1,0 +1,39 @@
+{
+  "commit": "88518fbfe9c83d235e145ee3a5c499d7de7c019f",
+  "branch": "feat/env-train",
+  "dirty": false,
+  "command": "probe_train.py --run ppo_probe_ent_16 --total-steps 600000 --ent-coef 0.05 --git-push",
+  "python": "3.12.3",
+  "versions": {
+    "numpy": "2.5.5",
+    "gymnasium": "1.4.0",
+    "torch": "2.15.0+cu132",
+    "stable_baselines3": "2.9.2",
+    "sb3_contrib": "2.9.2"
+  },
+  "machine": {
+    "platform": "Linux-6.18.44-fc-v880-x86_64-with-glibc2.39",
+    "cpus": 4
+  },
+  "time_utc": "2026-12-01T01:27:12+00:00",
+  "run": "ppo_probe_ent_16",
+  "stages": [
+    1,
+    2
+  ],
+  "total_steps": 600000,
+  "seed": 0,
+  "n_envs": 4,
+  "vec_env": "dummy",
+  "torch_threads": 2,
+  "settings": {
+    "gamma": 1.0,
+    "n_steps": 1024,
+    "batch_size": 256,
+    "n_epochs": 10,
+    "ent_coef": 0.05
+  },
+  "probe": {
+    "ent_coef": 0.05
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "commit": "cc67a91d0a1d86afd78430d355ac4c22d84f9b38",
+  "branch": "develop",
+  "dirty": false,
+  "command": "scripts/analyze_hl_choices.py --run hl_curr_16 --pct 100",
+  "python": "3.12.3",
+  "versions": {
+    "numpy": "2.5.5",
+    "gymnasium": "1.4.0",
+    "torch": "2.15.0+cu132",
+    "stable_baselines3": "2.9.2",
+    "sb3_contrib": "2.9.2"
+  },
+  "machine": {
+    "platform": "Linux-6.18.44-fc-v1045-x86_64-with-glibc2.39",
+    "cpus": 4
+  },
+  "time_utc": "2026-12-01T07:27:18+00:00",
+  "run": "hl_curr_16",
+  "pct": 100,
+  "family": "stage2",
+  "seeds": "val",
+  "battery": [
+    "L0.5",
+    "L1.0",
+    "L1.5"
+  ],
+  "deterministic": true,
+  "analysis": "high-level choice shares (not a verdict)"
+}

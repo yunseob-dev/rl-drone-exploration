@@ -1,0 +1,26 @@
+{
+  "commit": "f714377d1a0ecdb8761bc94f37024171a2e65d7b",
+  "branch": "feat/env-train",
+  "dirty": false,
+  "command": "exp01_probe_horizontal.py --buildings 20",
+  "python": "3.12.3",
+  "versions": {
+    "numpy": "2.5.5",
+    "gymnasium": "1.4.0"
+  },
+  "machine": {
+    "platform": "Linux-6.18.44-fc-v880-x86_64-with-glibc2.39",
+    "cpus": 4
+  },
+  "time_utc": "2026-12-01T00:58:46+00:00",
+  "seeds": "PRE_SEEDS[:20]",
+  "radius": 6,
+  "areas": [
+    0.12,
+    0.24,
+    0.4,
+    0.6,
+    0.8
+  ],
+  "high_open": 2
+}

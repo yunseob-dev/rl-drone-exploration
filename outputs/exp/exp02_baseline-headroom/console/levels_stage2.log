@@ -1,0 +1,11 @@
+stage2 L0.125: nearest 0.3639  gain 0.4320  gainlos 0.4386  strongest gainlos  headroom 0.0705 [0.0596, 0.0815]  oracle below rule on 21/200 buildings
+stage2 L0.25: nearest 0.5359  gain 0.6980  gainlos 0.7459  strongest gainlos  headroom 0.0986 [0.0862, 0.1110]  oracle below rule on 19/200 buildings
+stage2 L0.375: nearest 0.7228  gain 0.8476  gainlos 0.9014  strongest gainlos  headroom 0.0563 [0.0490, 0.0636]  oracle below rule on 22/200 buildings
+stage2 L0.5: nearest 0.8389  gain 0.9259  gainlos 0.9620  strongest gainlos  headroom 0.0282 [0.0248, 0.0317]  oracle below rule on 12/200 buildings
+stage2 L0.75: nearest 0.9663  gain 0.9859  gainlos 0.9947  strongest gainlos  headroom 0.0051 [0.0043, 0.0060]  oracle below rule on 1/200 buildings
+stage2 L1: nearest 0.9982  gain 0.9983  gainlos 0.9993  strongest gainlos  headroom 0.0007 [0.0004, 0.0009]  oracle below rule on 0/200 buildings
+stage2 L1.5: nearest 1.0000  gain 1.0000  gainlos 1.0000  strongest nearest  headroom 0.0000 [0.0000, 0.0000]  oracle below rule on 0/200 buildings
+
+real	3m58.680s
+user	15m31.066s
+sys	0m10.265s

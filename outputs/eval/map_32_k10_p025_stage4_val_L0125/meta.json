@@ -1,0 +1,24 @@
+{
+  "commit": "a2d1f59b04cda6462a0cf7b2b30837eed061323e",
+  "branch": "feat/env-train",
+  "dirty": false,
+  "command": "scripts/exp08_rl_room.py --evaluate",
+  "python": "3.12.3",
+  "versions": {
+    "numpy": "2.5.5"
+  },
+  "machine": {
+    "platform": "Linux-6.18.44-fc-v1098-x86_64-with-glibc2.39",
+    "cpus": 4
+  },
+  "time_utc": "2026-12-02T08:41:04+00:00",
+  "policy": "ppo:map_32_k10:25",
+  "family": "stage4",
+  "seedset": "val",
+  "battery": "L0.125",
+  "reps": 1,
+  "sensor_radius": 6,
+  "name": "map_32_k10_p025_stage4_val_L0125",
+  "workers": 4,
+  "experiment": "exp08_map-policy-rl-room"
+}
