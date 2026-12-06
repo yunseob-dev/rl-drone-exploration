@@ -8,7 +8,7 @@
   - 비교 상대는 경계 기반 탐사다. 무작위 이동만 넘는 것은 결과로 치지 않는다.
   - 가설과 반증 조건을 적었다. 가설을 받치는 측정은 아직 없다.
 - **관련 문서:**
-  - [[problem-scope]], [[rl-formulation]], [[course-connection]], [[video-plan]]
+  - [[problem-scope]], [[rl-formulation]], [[video-plan]]
   - [[01.topic-candidates]], [[02.prior-work]], [[03.pipe-project-lessons]]
   - [[01.drone-exploration-topic]], [[03.project-name]], [[04.return-decision-by-policy]], [[05.effective-coverage-metric]], [[06.partial-height-3d]]
 
@@ -117,7 +117,7 @@ A\* 같은 탐색이 잘 되는 조건이 이 문제에서는 깨진다. 배관 
 | 2 | A\*의 역할 | 경쟁 상대도 정답지도 아니다. **기준선의 부품**이다. 경계까지의 길과 귀환 거리를 구한다 | 확정 |
 | 3 | 3D의 역할 | 날아다니는 높이에 따라 보이는 것과 지나갈 수 있는 곳이 달라진다. 높이가 뜻이 없으면 이 문제는 2D와 같다 ([[problem-scope]]의 "3D 정의") | 확정 ([[06.partial-height-3d]]) |
 | 4 | 다음 단계 | 스캔 위치 선정(가장 적은 스캔으로 다 보기). 같은 환경을 쓴다. 이번 제출에 넣을지는 미정 | 미정 |
-| 5 | 맥락 | 고려대 AI학과 대학원 심층강화학습 수업 기말 프로젝트. 10분 영상 제출, 마감 2026-12-06(일) | 확정 |
+| 5 | 맥락 | 10분 영상으로 결과를 보여 주는 프로젝트. 마감 2026-12-06(일) | 확정 |
 
 ## 주장하지 않는 것 (확정)
 

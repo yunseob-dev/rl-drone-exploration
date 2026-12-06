@@ -31,6 +31,7 @@
 - 왼쪽 `gainlos` 0.584 / 오른쪽 정책 0.622 (유효 탐사율)
 - 금색: 정책이 고른 목표 / 보라색: `gainlos`라면 골랐을 목표
 - [정책이 기준선에 못 미친 건물의 비교](outputs/scenes/scene6_turn_back/lost_side_by_side.gif)
+- [발표 영상 (8분)](outputs/video/slides_v1.mp4)
 
 ---
 
@@ -79,7 +80,7 @@ uv run python scripts/verdict.py --report
 |---|---|
 | `src/drone_rl/` | 환경, 건물 생성기, 센서, 규칙 기반 탐사, 정책, 이득 예측기, PPO 연동, 평가, 시각화 |
 | `scripts/` | 학습, 평가, 실험별 스크립트, 장면과 그래프 생성 |
-| `tests/` | 테스트 493개 |
+| `tests/` | 테스트 532개 |
 | `outputs/` | 체크포인트, 모델, 평가 기록, 실험 요약, 영상·그래프 (모두 git 관리) |
 | `docs/research/` | 연구 정의, 결정 기록 26개, 실험 설계·결과, [**연구 보고서**](docs/research/REPORT.md) |
 | `docs/dev/` | 개발 규칙, 공통 규약, 인수인계 문서 |

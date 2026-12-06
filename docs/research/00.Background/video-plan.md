@@ -8,7 +8,7 @@
   - 장면에 쓸 건물은 규칙으로 고른다. 보기 좋은 것을 골라내지 않는다.
   - 가설이 지지될 때와 기각될 때의 구성을 둘 다 적어 두었다. 2026-12-04에 판정이 나와 "판정 결과에 맞춘 구성"을 더했다. 지금은 그 구성이 기준이다.
 - **관련 문서:**
-  - [[research-definition]], [[rl-formulation]], [[course-connection]]
+  - [[research-definition]], [[rl-formulation]]
 
 표시의 뜻은 [[research-definition]]과 같다 (확정 / 초안 / 미정). 일정과 관문은 `STATUS.md`에 있다.
 
